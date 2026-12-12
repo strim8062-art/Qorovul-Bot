@@ -440,9 +440,30 @@ def setup_bot_profile():
         print("Profil sozlashda xato:", e)
 
 def run_bot():
-    setup_bot_profile()
+    # 409 Conflict ni o'zi tuzatish: eski webhook / polling ni uzamiz
+    try:
+        bot.delete_webhook(drop_pending_updates=True)
+        print("Eski webhook o'chirildi ✅")
+    except Exception as e:
+        print("Webhook o'chirish:", e)
+    try:
+        setup_bot_profile()
+    except Exception as e:
+        print("Profil sozlash:", e)
     print("Bot ishga tushdi... 🔥")
-    bot.infinity_polling(skip_pending=True)
+    # 409 bo'lsa, 5 soniya kutib qayta urinish - o'zi tuzaladi
+    while True:
+        try:
+            bot.infinity_polling(skip_pending=True, timeout=60, long_polling_timeout=60)
+            break
+        except Exception as e:
+            print(f"Polling xato (409 bo'lsa boshqa bot ishlayapti): {e}")
+            print("5 soniya kutib qayta urinaman...")
+            time.sleep(5)
+            try:
+                bot.delete_webhook(drop_pending_updates=True)
+            except:
+                pass
 
 if __name__ == "__main__":
     # Botni alohida threadda ishga tushiramiz
