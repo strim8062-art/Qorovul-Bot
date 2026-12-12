@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from collections import defaultdict
 
 # ============ SOZLAMALAR - SHU YERNI TO'LDIR ============
-BOT_TOKEN = os.getenv("BOT_TOKEN", "9067745200:AAFhREdMxyvKauHEBG2U699GPWWdQwgRJZ8")
+BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 ADMIN_IDS = [int(x) for x in os.getenv("OWNER_IDS", "8775575546").split(",") if x.strip().isdigit()]  # O'zingni ID'ingni yoz. @userinfobot dan olasan
 
 bot = telebot.TeleBot(BOT_TOKEN, parse_mode="HTML")
