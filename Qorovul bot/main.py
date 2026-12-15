@@ -678,7 +678,10 @@ def setup_bot_profile():
         print("Profil sozlashda xato:", e)
 
 def run_bot():
-    # 409 Conflict ni o'zi tuzatish: eski webhook / polling ni uzamiz
+    # 409 FIX: Deploy paytida eski instance hali o'lmagan bo'ladi.
+    # Shuning uchun avval 8 sekund kutamiz, keyin webhook ni o'chirib polling boshlaymiz.
+    print("409 ga qarshi 8 sekund kutaman (eski instance o'lishi uchun)...")
+    time.sleep(8)
     try:
         bot.delete_webhook(drop_pending_updates=True)
         print("Eski webhook o'chirildi ✅")
@@ -690,15 +693,16 @@ def run_bot():
         print("Profil sozlash:", e)
     threading.Thread(target=scheduler_loop, daemon=True).start()
     print("Bot ishga tushdi... 🔥")
-    # 409 bo'lsa, 5 soniya kutib qayta urinish - o'zi tuzaladi
+    # 409 bo'lsa - demak KOMPYUTERDA ham bot ishlayapti. U yerda to'xtatmaguncha bu yerda ishlamaydi.
+    # Shuning uchun 15 sekund kutib qayta urinamiz, spam qilmaymiz.
     while True:
         try:
-            bot.infinity_polling(skip_pending=True, timeout=60, long_polling_timeout=60)
+            bot.infinity_polling(skip_pending=True, timeout=30, long_polling_timeout=30)
             break
         except Exception as e:
-            print(f"Polling xato (409 bo'lsa boshqa bot ishlayapti): {e}")
-            print("5 soniya kutib qayta urinaman...")
-            time.sleep(5)
+            print(f"Polling xato (409 = boshqa joyda ham bot ishlayapti): {e}")
+            print("15 sekund kutib qayta urinaman... Kompyuterdagi botni o'chir!")
+            time.sleep(15)
             try:
                 bot.delete_webhook(drop_pending_updates=True)
             except:
