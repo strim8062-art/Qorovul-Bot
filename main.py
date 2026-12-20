@@ -397,6 +397,39 @@ def cmd_gildirak(message):
         bot.reply_to(message,f"🎡 G'ildirak aylandi...\n🎉 @{get_name(message.from_user)} +{prize} ball yutdi!\n⭐ Jami: {total}")
 
 
+
+# ============ BOT BILAN SUHBAT (22) ============
+CHAT_RULES=[
+ (["assalom","salom"], ["Va alaykum assalom dostim! 👋 Qandaysan?","Salom salom! 🔥 Guruh jonlandimi?","Ooo salom! Men seni kutib turgandim 😎"]),
+ (["qandaysan","qalesan","yaxshimisan"], ["Zo'rman dostim! Men uxlamayman, doim qorovullikdaman 🛡️ Sen qandaysan?","Yaxshi! Sen yozganingdan keyin yanada yaxshi bo'ldim 😂"]),
+ (["zerikdim","zerikyapman","zerikib"], ["Zerikdingmi? Unda /oyin yoz, o'ynaymiz! 🎮","Zerikma dostim, /hazil yoz, kuldiraman 😂","Qani /gildirak aylantir, omadingni sinaymiz 🎡"]),
+ (["nima qilay","nima qilamiz","nima gap"], ["Gap ko'p dostim! /savol yoz, muhokama qilamiz 🎯","Meningcha /viktorina o'ynaymiz, kim aqlli ekan ko'ramiz 🧠"]),
+ (["qayerdasizlar","qayerdasiz","kim bor"], ["Men borman! 🙋 Qolganlar uxlayaptimi? Uyg'otinglar!","Qorovul shu yerda! Qolgan dostlar qayerda? 👀"]),
+ (["rahmat","raxmat"], ["Arzimaydi dostim! ❤️","Doim xizmatdaman 🛡️"]),
+ (["uxlayapsanmi","uxladingmi"], ["Men uxlamayman dostim, 24 soat qorovulman 😎","Uxlasam guruhni kim qo'riqlaydi? 😂"]),
+ (["qorovul"], ["Ha dostim, eshityapman! 👂 Nima gap?","Chaqirdingmi? Men shu yerdaman 🛡️","Labay dostim! Buyruq ber 😎"]),
+ (["dostim"], ["Ha dostim, ayt! 😊","Dostim deganing yoqdi, davom et 🔥"]),
+ (["yaxshi"], ["Yaxshi bo'lsa zo'r! 🔥","Mana shunaqa kayfiyat kerak guruhga!"]),
+ (["yomon","xafa"], ["Xafa bo'lma dostim, /hazil yoz, kayfiyating ko'tariladi 😂","Nima bo'ldi? Ayt, eshitaman 👂"]),
+ (["kul","😂"], ["Kulging yuqumli ekan, men ham kuldim 😂","Mana shunaqa kulib turish kerak!"]),
+]
+def handle_chat(message):
+    if not message.text or message.text.startswith("/"): return False
+    text=message.text.lower()
+    # botga reply qilsa ham suhbat
+    is_reply_to_bot=False
+    try:
+        if message.reply_to_message and message.reply_to_message.from_user and message.reply_to_message.from_user.is_bot:
+            is_reply_to_bot=True
+    except: pass
+    for words,replies in CHAT_RULES:
+        if any(w in text for w in words):
+            bot.reply_to(message, random.choice(replies)); return True
+    if is_reply_to_bot:
+        bot.reply_to(message, random.choice(["Ha dostim, davom et, eshityapman 👂","Qiziq gap ekan, yana aytchi 😎","Tushundim! Yana nima gap?","😂 Zo'r aytding dostim!"])); return True
+    return False
+
+
 # ============ ADMIN KOMANDALAR ============
 
 @bot.message_handler(commands=['addbad'])
