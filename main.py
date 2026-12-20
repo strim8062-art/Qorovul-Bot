@@ -21,7 +21,7 @@ DATA_FILE = "bot_data.json"
 
 # Qattiq so'zlar - bot_data.json dagi bad_words dan olinadi + /addbad bilan qo'shiladi
 def get_bad_words():
-    base = ["ahmoq", "tentak"]
+    base = ["ahmoq", "tentak", "bla"]
     extra = db.get("bad_words", []) if "db" in globals() else []
     return base + extra
 
@@ -141,6 +141,21 @@ def get_username_cached(chat_id, user_id):
 def get_name(user):
     return user.username if user.username else user.first_name
 
+def main_menu():
+    m=InlineKeyboardMarkup(row_width=2)
+    buttons=[
+        ("😂 Hazil","menu_hazil"),("🧠 Fakt","menu_fakt"),
+        ("🎯 Savol","menu_savol"),("🧩 Topishmoq","menu_topishmoq"),
+        ("🤔 Haqiqat","menu_haqiqat"),("🔥 Jasorat","menu_jasorat"),
+        ("🔫 Ruletka","menu_ruletka"),("🎡 G'ildirak","menu_gildirak"),
+        ("🎁 Bonus","menu_bonus"),("🏆 Reyting","menu_reyting"),
+        ("🧠 Viktorina","menu_viktorina"),("🎲 Kim","menu_kim"),
+        ("👤 Profil","menu_profil"),("⭐ Top","menu_top"),
+        ("📜 Qoidalar","menu_qoidalar"),("🎮 O'yinlar","menu_oyin"),
+    ]
+    m.add(*[InlineKeyboardButton(t,callback_data=d) for t,d in buttons])
+    return m
+
 def is_admin(user_id):
     return user_id in ADMIN_IDS
 
@@ -207,7 +222,7 @@ def on_leave(message):
 # ============ 3. KOMANDALAR ============
 @bot.message_handler(commands=['start'])
 def cmd_start(message):
-    bot.reply_to(message, "Salom dostim! Men Do'stlar guruhi botiman 😎\n\nKomandalar:\n/qoidalar - qoidalar\n/top - eng faol dostlar\n/mening - sening statistikang\n/help - yordam")
+    bot.reply_to(message, "Salom dostim! Men Qorovulman 🛡️\nPastdagi tugmalardan birini bosib ishlataver 👇", reply_markup=main_menu())
 
 @bot.message_handler(commands=['qoidalar'])
 def cmd_qoidalar(message):
@@ -220,20 +235,9 @@ def cmd_qoidalar(message):
         "5. Kayfiyatni buzmaymiz, kulamiz!\n\n"
         "3 ta warn = avtomatik mute!")
 
-@bot.message_handler(commands=['help'])
+@bot.message_handler(commands=['help','menu'])
 def cmd_help(message):
-    bot.reply_to(message,
-        "🤖 <b>Bot komandalar:</b>\n\n"
-        "Hamma uchun:\n"
-        "/qoidalar - qoidalar\n"
-        "/top - eng faol 10 dost\n"
-        "/mening - sening statistikang\n\n"
-        "Adminlar uchun:\n"
-        "/warn - reply qilib warn berish\n"
-        "/mute 10 - 10 daqiqaga mute\n"
-        "/unmute - mutedan chiqarish\n"
-        "/ban - banlash\n"
-        "/unban - bandan chiqarish")
+    bot.reply_to(message, "🤖 Tugmalardan birini bos dostim 👇", reply_markup=main_menu())
 
 @bot.message_handler(commands=['top'])
 def cmd_top(message):
@@ -382,6 +386,60 @@ def handle_chat(message):
             bot.reply_to(message,random.choice(["Ha dostim, davom et 👂","Qiziq ekan, yana ayt 😎"])); return True
     except: pass
     return False
+
+
+
+# ============ TUGMALI MENYU /start /help ============
+@bot.callback_query_handler(func=lambda c: c.data.startswith("menu_"))
+def on_menu(call):
+    action=call.data.replace("menu_",""); chat_id=call.message.chat.id; user=call.from_user
+    bot.answer_callback_query(call.id)
+    if action=="hazil": bot.send_message(chat_id, random.choice(HAZILLAR))
+    elif action=="fakt": bot.send_message(chat_id, random.choice(FAKTLAR))
+    elif action=="savol": bot.send_message(chat_id, random.choice(SAVOLLAR))
+    elif action=="topishmoq":
+        q,a=random.choice(TOPISHMOQLAR); bot.send_message(chat_id,f"🧩 Topishmoq: {q}\nJavobni yozing!")
+    elif action=="haqiqat": bot.send_message(chat_id, random.choice(["🤔 Haqiqat: Oxirgi marta qachon yolg'on gapirding? 😏","🤔 Haqiqat: Guruhda kimga havas qilasan?"]))
+    elif action=="jasorat": bot.send_message(chat_id, random.choice(["🔥 Jasorat: Ovozli xabar bilan qo'shiq ayt! 🎤","🔥 Jasorat: Profil rasmingni 1 soatga mushukka o'zgartir! 🐱"]))
+    elif action=="ruletka":
+        bot.send_message(chat_id, f"🔫 BANG! @{get_name(user)} yutqazdi! 😂" if random.random()<0.3 else f"😅 Phew! @{get_name(user)} omon qoldi!")
+    elif action=="gildirak":
+        prize=random.choice([0,5,10,20,50,100,200])
+        if prize==0: bot.send_message(chat_id,f"🎡 @{get_name(user)} bo'sh chiqdi 😅")
+        else: tot=add_points(chat_id,user.id,prize); bot.send_message(chat_id,f"🎡 +{prize} ball @{get_name(user)}!\n⭐ Jami: {tot}")
+    elif action=="bonus":
+        db.setdefault("last_bonus",{}); k=f"{chat_id}_{user.id}"; today=datetime.now().strftime("%Y-%m-%d")
+        if db["last_bonus"].get(k)==today: bot.send_message(chat_id,f"🎁 @{get_name(user)} bugungi bonusni olding! Balling: {get_points(chat_id,user.id)}")
+        else:
+            db["last_bonus"][k]=today; amt=random.choice([10,20,30,50,100]); tot=add_points(chat_id,user.id,amt)
+            bot.send_message(chat_id,f"🎁 +{amt} ball @{get_name(user)}!\n⭐ Jami: {tot}")
+    elif action=="reyting":
+        pref=f"{chat_id}_"; rows=sorted([(k,v) for k,v in db.setdefault("points",{}).items() if k.startswith(pref)],key=lambda x:x[1],reverse=True)[:10]
+        if not rows: bot.send_message(chat_id,"Hali ball yo'q, Bonus tugmasini bos! 🎁")
+        else:
+            txt="🏆 BALL REYTINGI:\n\n"
+            for i,(k,v) in enumerate(rows):
+                uid=k[len(pref):]
+                try: name=get_name(bot.get_chat_member(chat_id,int(uid)).user)
+                except: name=uid
+                txt+=f"{i+1}. @{name} - {v} ball\n"
+            bot.send_message(chat_id,txt)
+    elif action=="viktorina":
+        q,opts,correct=random.choice(VIKTORINA); quiz_state[chat_id]=correct; m=InlineKeyboardMarkup()
+        for i,o in enumerate(opts): m.add(InlineKeyboardButton(o,callback_data=f"quiz_{i}"))
+        bot.send_message(chat_id,f"🧠 VIKTORINA:\n\n{q}\nTo'g'ri javob +20 ball!",reply_markup=m)
+    elif action=="kim":
+        pref=f"{chat_id}_"; users=[k[len(pref):] for k in db.get("messages_count",{}) if k.startswith(pref)]
+        if not users: bot.send_message(chat_id,"Avval bir oz yozinglar 😅")
+        else:
+            uid=random.choice(users)
+            try: name=get_name(bot.get_chat_member(chat_id,int(uid)).user)
+            except: name=uid
+            bot.send_message(chat_id,f"🎲 Bugun eng omadli kim?\n👉 @{name} 😂")
+    elif action=="profil": bot.send_message(chat_id,f"👤 @{get_name(user)}\n⭐ Balling: {get_points(chat_id,user.id)}\nBatafsil: /profil")
+    elif action=="top": bot.send_message(chat_id,"⭐ Eng faollar uchun /top yozing")
+    elif action=="qoidalar": bot.send_message(chat_id,"📜 Qoidalar:\n1. So'kinmaymiz\n2. Reklama yo'q\n3. Spam yo'q\n4. Hurmat qilamiz 😎")
+    elif action=="oyin": bot.send_message(chat_id,"🎮 Tugmalardan birini bosib o'ynang!",reply_markup=main_menu())
 
 
 # ============ ADMIN KOMANDALAR ============
