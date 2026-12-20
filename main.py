@@ -32,13 +32,20 @@ LINK_PATTERN = re.compile(r"(https?://|t\.me/|www\.)", re.IGNORECASE)
 
 # ============ BAZA ============
 def load_data():
+    base = {"warns": {}, "messages_count": {}, "bad_count": {},
+            "bad_words": [], "birthdays": {}, "stats": {"deleted": 0, "warns_total": 0, "mutes_total": 0, "joins_total": 0, "leaves_total": 0},
+            "daily": {}, "active_chats": [], "voice_joins": {}, "last_weekly": "", "last_birthday_check": ""}
     if os.path.exists(DATA_FILE):
         try:
             with open(DATA_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
+                data = json.load(f)
+            for k, v in base.items():
+                if k not in data:
+                    data[k] = v
+            return data
         except:
             pass
-    return {"warns": {}, "messages_count": {}, "bad_count": {}}
+    return base
 
 def save_data():
     with open(DATA_FILE, "w", encoding="utf-8") as f:
@@ -62,6 +69,65 @@ SOFT_REPLIES = [
     "So'kinma dostim, onang ko'rib qolsa nima deydi? 😂",
 ]
 
+
+# ============ PRO YORDAMCHILAR ============
+def ensure_db():
+    for k in ["birthdays", "stats", "daily", "active_chats", "voice_joins"]:
+        if k not in db:
+            db[k] = {} if k not in ["active_chats"] else []
+    if "deleted" not in db.get("stats", {}):
+        db["stats"] = {"deleted": 0, "warns_total": 0, "mutes_total": 0, "joins_total": 0, "leaves_total": 0}
+
+def register_chat(chat_id):
+    ensure_db()
+    if chat_id not in db["active_chats"]:
+        db["active_chats"].append(chat_id)
+        save_data()
+
+def today_key():
+    return datetime.now().strftime("%Y-%m-%d")
+
+def add_daily(chat_id, field, amount=1):
+    ensure_db()
+    tk = today_key()
+    key = f"{chat_id}_{tk}"
+    if key not in db["daily"]:
+        db["daily"][key] = {"msgs": 0, "deleted": 0, "joins": 0, "warns": 0, "active_users": []}
+    db["daily"][key][field] = db["daily"][key].get(field, 0) + amount
+    save_data()
+
+def add_active_user(chat_id, user_id):
+    ensure_db()
+    tk = today_key()
+    key = f"{chat_id}_{tk}"
+    if key not in db["daily"]:
+        db["daily"][key] = {"msgs": 0, "deleted": 0, "joins": 0, "warns": 0, "active_users": []}
+    if user_id not in db["daily"][key]["active_users"]:
+        db["daily"][key]["active_users"].append(user_id)
+        save_data()
+
+def inc_stat(field, amount=1):
+    ensure_db()
+    db["stats"][field] = db["stats"].get(field, 0) + amount
+    save_data()
+
+def get_weekly_top(chat_id, limit=3):
+    prefix = f"{chat_id}_"
+    scores = []
+    for k, v in db.get("messages_count", {}).items():
+        if k.startswith(prefix):
+            uid = k[len(prefix):]
+            scores.append((int(uid) if uid.isdigit() else uid, v))
+    scores.sort(key=lambda x: x[1], reverse=True)
+    return scores[:limit]
+
+def get_username_cached(chat_id, user_id):
+    try:
+        m = bot.get_chat_member(chat_id, int(user_id))
+        return get_name(m.user)
+    except:
+        return str(user_id)
+
 def get_name(user):
     return user.username if user.username else user.first_name
 
@@ -79,6 +145,9 @@ def mute_user(chat_id, user_id, minutes, reason, message):
 # ============ 1. YANGI ODAM KIRSA ============
 @bot.message_handler(content_types=['new_chat_members'])
 def on_join(message):
+    register_chat(message.chat.id)
+    inc_stat('joins_total')
+    add_daily(message.chat.id, 'joins', 1)
     for user in message.new_chat_members:
         if user.is_bot:
             continue
@@ -119,6 +188,8 @@ def on_captcha(call):
 # ============ 2. ODAM CHIQQANDA ============
 @bot.message_handler(content_types=['left_chat_member'])
 def on_leave(message):
+    register_chat(message.chat.id)
+    inc_stat('leaves_total')
     user = message.left_chat_member
     if not user.is_bot:
         bot.send_message(message.chat.id, f"@{get_name(user)} bizni tashlab ketdi... 🥲 Yana qaytib kel, kutamiz!")
@@ -185,7 +256,43 @@ def cmd_mening(message):
         f"💬 Yozgan mesajlaring: {msgs} ta\n"
         f"😡 Yomon so'zlaring: {bad} ta\n"
         f"⚠️ Warnlaring: {warns} ta\n\n"
-        f"{'Yaxshi dostsan, davom et! 🔥' if warns == 0 else 'Ehtiyot bo\'l dostim!'}")
+        f"{'Yaxshi dostsan, davom et! 🔥' if warns == 0 else 'Ehtiyot bol dostim!'}")
+
+
+# ============ QIZIQARLI KOMANDALAR ============
+HAZILLAR=["Nega kompyuter shamolladi? Chunki Windows ochiq qoldi 😂","Guruhda eng jim odam kim? Men! 🤫","Adminlar uxlayaptimi? Qorovul uxlamaydi! 🛡️","Nega telefon zaryadi tez tugaydi? Chunki u ham guruhda o'tiribdi 🔋😂","Bugun kim eng faol? Hamma uyquda 😴"]
+FAKTLAR=["🧠 Asal hech qachon buzilmaydi!","🐙 Sakkizoyoqning 3 ta yuragi bor!","🍌 Banan rezavor meva hisoblanadi!","⚡ Chaqmoq Quyoshdan 5 marta issiqroq!","🐬 Delfinlar bir ko'zi ochiq uxlaydi!"]
+SAVOLLAR=["🎯 Agar 1 million so'ming bo'lsa, nimaga sarflarding?","🎯 Guruhdagi eng kulgili odam kim?","🎯 Hozir kayfiyating 1 dan 10 gacha nechchi?","🎯 Eng yoqtirgan ovqating nima? Hamma yozsin!","🎯 Agar bir kun super kuching bo'lsa, nima qilarding?"]
+TOPISHMOQLAR=[("Oyoqi yo'q, lekin yuradi. Nima u?","soat"),("Qancha olsang ham kamaymaydi. Nima u?","bilim"),("Suv ichsa o'ladi. Nima u?","olov"),("Tunda ko'rinadi, kunduzi yo'qoladi. Nima u?","yulduz")]
+
+@bot.message_handler(commands=['hazil'])
+def cmd_hazil(message): bot.reply_to(message, random.choice(HAZILLAR))
+@bot.message_handler(commands=['fakt'])
+def cmd_fakt(message): bot.reply_to(message, random.choice(FAKTLAR))
+@bot.message_handler(commands=['savol'])
+def cmd_savol(message): bot.reply_to(message, random.choice(SAVOLLAR))
+@bot.message_handler(commands=['topishmoq'])
+def cmd_topishmoq(message):
+    q,a=random.choice(TOPISHMOQLAR); bot.reply_to(message, f"🧩 Topishmoq: {q}\nJavobni yozing!")
+@bot.message_handler(commands=['haqiqat'])
+def cmd_haqiqat(message): bot.reply_to(message, random.choice(["🤔 Haqiqat: Oxirgi marta qachon yolg'on gapirding? 😏","🤔 Haqiqat: Guruhda kimga havas qilasan?","🤔 Haqiqat: Eng uyatli voqeangni ayt! 😂"]))
+@bot.message_handler(commands=['jasorat'])
+def cmd_jasorat(message): bot.reply_to(message, random.choice(["🔥 Jasorat: Ovozli xabar bilan qo'shiq ayt! 🎤","🔥 Jasorat: Profil rasmingni 1 soatga mushukka o'zgartir! 🐱","🔥 Jasorat: Keyingi 5 xabarda faqat emoji ishlat 😂"]))
+@bot.message_handler(commands=['oyin','oyun'])
+def cmd_oyin(message): bot.reply_to(message, "🎮 O'yinlar:\n/hazil\n/fakt\n/savol\n/topishmoq\n/haqiqat\n/jasorat\n/duel - reply qilib\n/ruletka")
+@bot.message_handler(commands=['duel'])
+def cmd_duel(message):
+    if not message.reply_to_message:
+        bot.reply_to(message, "Kim bilan duel? O'sha odamning xabariga reply qilib /duel yoz!"); return
+    p1=get_name(message.from_user); p2=get_name(message.reply_to_message.from_user); w=random.choice([p1,p2])
+    bot.reply_to(message, f"⚔️ DUEL!\n@{p1} VS @{p2}\n\n🏆 G'olib: @{w} 🎉")
+@bot.message_handler(commands=['ruletka'])
+def cmd_ruletka(message):
+    if random.random()<0.3: bot.reply_to(message, f"🔫 BANG! @{get_name(message.from_user)} yutqazdi! 😂")
+    else: bot.reply_to(message, f"😅 Phew! @{get_name(message.from_user)} omon qoldi!")
+@bot.message_handler(commands=['qiziq','kun'])
+def cmd_qiziq(message): bot.reply_to(message, "🔥 /hazil /fakt /savol /topishmoq /oyin /duel /ruletka\nHozir bittasini sinab ko'r! 👇")
+
 
 # ============ ADMIN KOMANDALAR ============
 
@@ -247,7 +354,7 @@ def cmd_profil(message):
         f"👤 <b>SENING PROFILING</b>\n\n"
         f"📛 Ism: @{get_name(user)}\n"
         f"🆔 ID: <code>{user.id}</code>\n"
-        f"📸 Profil rasmi: {'Bor ✅' if has_photo else 'Yo\'q ❌'}\n"
+        f"📸 Profil rasmi: {'Bor ✅' if has_photo else 'Yoqtirilmagan ❌'}\n"
         f"🏆 Daraja: {daraja}\n\n"
         f"📊 <b>Statistika:</b>\n"
         f"💬 Mesajlar: {msgs} ta\n"
@@ -264,6 +371,131 @@ def cmd_profil(message):
             pass
     bot.reply_to(message, text)
 
+# ============ PRO - AVTO-TADBIRLAR + DASHBOARD + OVOZLI ============
+@bot.message_handler(commands=['tugilgan'])
+def cmd_birthday(message):
+    register_chat(message.chat.id)
+    parts = message.text.split()
+    if len(parts) < 2:
+        bot.reply_to(message, "Tugilgan kuningni yoz: /tugilgan 15.12")
+        return
+    if parts[1].lower() in ["ochir", "delete"]:
+        key = f"{message.chat.id}_{message.from_user.id}"
+        if key in db.get("birthdays", {}):
+            del db["birthdays"][key]
+            save_data()
+        bot.reply_to(message, "Tugilgan kun ochirildi.")
+        return
+    try:
+        day, month = parts[1].split(".")[:2]
+        day, month = int(day), int(month)
+        key = f"{message.chat.id}_{message.from_user.id}"
+        ensure_db()
+        db["birthdays"][key] = f"{day:02d}.{month:02d}"
+        save_data()
+        bot.reply_to(message, f"Tugilgan kun saqlandi: {day:02d}.{month:02d} - osha kuni tabriklaymiz!")
+    except:
+        bot.reply_to(message, "Xato format! Togri: /tugilgan 15.12")
+
+@bot.message_handler(commands=['statistika', 'stats', 'dashboard'])
+def cmd_stats(message):
+    if not is_admin(message.from_user.id):
+        bot.reply_to(message, "Bu komanda faqat adminlar uchun")
+        return
+    register_chat(message.chat.id)
+    ensure_db()
+    chat_id = message.chat.id
+    tk = today_key()
+    dkey = f"{chat_id}_{tk}"
+    daily = db.get("daily", {}).get(dkey, {"msgs": 0, "deleted": 0, "joins": 0, "warns": 0, "active_users": []})
+    stats = db.get("stats", {})
+    active_today = len(daily.get("active_users", []))
+    top = get_weekly_top(chat_id, 3)
+    top_text = ""
+    for i, (uid, cnt) in enumerate(top, 1):
+        name = get_username_cached(chat_id, uid)
+        medal = ["1.", "2.", "3."][i-1] if i <= 3 else f"{i}."
+        top_text += f"{medal} @{name} - {cnt} ta mesaj\n"
+    if not top_text:
+        top_text = "Hali mesaj yoq\n"
+    text = (
+        f"GURUH STATISTIKASI\n\n"
+        f"Bugun ({tk}):\n"
+        f"Faol odamlar: {active_today} ta\n"
+        f"Mesajlar: {daily.get(chr(39)+chr(109)+chr(115)+chr(103)+chr(115)+chr(39), 0)} ta\n"
+        f"Yangi kelganlar: {daily.get(chr(39)+chr(106)+chr(111)+chr(105)+chr(110)+chr(115)+chr(39), 0)} ta\n"
+        f"Ochirilgan: {daily.get(chr(39)+chr(100)+chr(101)+chr(108)+chr(101)+chr(116)+chr(101)+chr(100)+chr(39), 0)} ta\n"
+        f"Umumiy ochirilgan: {stats.get(chr(39)+chr(100)+chr(101)+chr(108)+chr(101)+chr(116)+chr(101)+chr(100)+chr(39), 0)} ta\n"
+        f"Jami kirgan: {stats.get(chr(39)+chr(106)+chr(111)+chr(105)+chr(110)+chr(115)+chr(95)+chr(116)+chr(111)+chr(116)+chr(97)+chr(108)+chr(39), 0)} ta\n\n"
+        f"Eng faol 3 talik:\n{top_text}"
+    )
+    bot.reply_to(message, text)
+
+@bot.message_handler(commands=['hafta', 'weekly'])
+def cmd_weekly(message):
+    register_chat(message.chat.id)
+    top = get_weekly_top(message.chat.id, 10)
+    if not top:
+        bot.reply_to(message, "Hali hech kim yozmagan")
+        return
+    text = "HAFTANING ENG FAOL ODAMLARI\n\n"
+    for i, (uid, cnt) in enumerate(top, 1):
+        name = get_username_cached(message.chat.id, uid)
+        text += f"{i}. @{name} - {cnt} ta mesaj\n"
+    bot.reply_to(message, text)
+
+@bot.message_handler(commands=['voice_mute'])
+def cmd_voice_mute(message):
+    if not is_admin(message.from_user.id):
+        return
+    if not message.reply_to_message:
+        bot.reply_to(message, "Ovozli chatdagi odamning mesajiga reply qilib yoz.")
+        return
+    target = message.reply_to_message.from_user
+    try:
+        bot.restrict_chat_member(message.chat.id, target.id, until_date=int(time.time())+3600, permissions=ChatPermissions(can_send_messages=False))
+        inc_stat('mutes_total')
+        bot.send_message(message.chat.id, f"@{get_name(target)} 1 soatga mute qilindi")
+    except Exception as e:
+        bot.reply_to(message, f"Xatolik: {e}")
+
+@bot.message_handler(content_types=['video_chat_started', 'video_chat_ended'])
+def on_voice_chat(message):
+    register_chat(message.chat.id)
+    try:
+        if message.content_type == 'video_chat_started':
+            bot.send_message(message.chat.id, "Ovozli suhbat boshlandi! Qoidalarga rioya qiling.")
+        else:
+            bot.send_message(message.chat.id, "Ovozli suhbat tugadi. Rahmat!")
+    except:
+        pass
+
+@bot.message_handler(content_types=['voice', 'video_note', 'audio'])
+def on_voice_message(message):
+    register_chat(message.chat.id)
+    if message.from_user.is_bot:
+        return
+    if message.from_user.id in pending_captcha:
+        try:
+            bot.delete_message(message.chat.id, message.message_id)
+            bot.send_message(message.chat.id, "Avval captcha dan oting!")
+        except:
+            pass
+        return
+    caption = (message.caption or "").lower()
+    if caption:
+        for word in get_bad_words():
+            if word and word in caption:
+                try:
+                    bot.delete_message(message.chat.id, message.message_id)
+                    inc_stat('deleted')
+                except:
+                    pass
+                bot.send_message(message.chat.id, "Ovozli mesaj captionida taqiqlangan soz bor!")
+                return
+    key = f"{message.chat.id}_{message.from_user.id}"
+    db["messages_count"][key] = db["messages_count"].get(key, 0) + 1
+    save_data()
 @bot.message_handler(commands=['warn'])
 def cmd_warn(message):
     if not is_admin(message.from_user.id):
@@ -359,7 +591,10 @@ def on_message(message):
 
     # Statistika
     key = f"{chat_id}_{user_id}"
+    register_chat(message.chat.id)
     db["messages_count"][key] = db["messages_count"].get(key, 0) + 1
+    add_daily(message.chat.id, 'msgs', 1)
+    add_active_user(message.chat.id, message.from_user.id)
     save_data()
 
     # Captcha tekshirish - 60 sekund o'tgan bo'lsa chiqarish
@@ -414,6 +649,59 @@ def on_message(message):
         except:
             pass
 
+# ============ AVTO-TADBIR SCHEDULER ============
+def scheduler_loop():
+    print('Avto-tadbir scheduler ishga tushdi')
+    while True:
+        try:
+            now = datetime.now()
+            ensure_db()
+            if now.hour == 9 and now.minute < 2:
+                today_md = now.strftime('%d.%m')
+                check_key = now.strftime('%Y-%m-%d')
+                if db.get('last_birthday_check') != check_key:
+                    db['last_birthday_check'] = check_key
+                    save_data()
+                    for key, bday in list(db.get('birthdays', {}).items()):
+                        if bday == today_md:
+                            try:
+                                chat_id_str, user_id_str = key.split('_')
+                                chat_id = int(chat_id_str); user_id = int(user_id_str)
+                                name = get_username_cached(chat_id, user_id)
+                                bot.send_message(chat_id, f'Bugun tugilgan kun! @{name} tabriklaymiz!')
+                            except Exception as e:
+                                print('Birthday xato:', e)
+            if now.hour == 10 and now.minute < 2:
+                dk=now.strftime('%Y-%m-%d-10')
+                if db.get('last_daily_q') != dk:
+                    db['last_daily_q']=dk; save_data()
+                    for cid in list(db.get('active_chats',[])):
+                        try: bot.send_message(cid, "☀️ Hayrli tong dostlar!\n\n"+random.choice(SAVOLLAR))
+                        except: pass
+            if now.hour == 21 and now.minute < 2:
+                dk2=now.strftime('%Y-%m-%d-21')
+                if db.get('last_evening') != dk2:
+                    db['last_evening']=dk2; save_data()
+                    for cid in list(db.get('active_chats',[])):
+                        try: bot.send_message(cid, "🌙 Kechki kayfiyat!\n\n"+random.choice(HAZILLAR)+"\nYana: /hazil")
+                        except: pass
+            if now.weekday() == 4 and now.hour == 20 and now.minute < 2:
+                week_key = now.strftime('%Y-W%U')
+                if db.get('last_weekly') != week_key:
+                    db['last_weekly'] = week_key
+                    save_data()
+                    for chat_id in list(db.get('active_chats', [])):
+                        try:
+                            top = get_weekly_top(chat_id, 1)
+                            if top:
+                                uid, cnt = top[0]
+                                name = get_username_cached(chat_id, uid)
+                                bot.send_message(chat_id, f'Haftaning eng faol odami: @{name} - {cnt} ta mesaj! Tabriklaymiz!')
+                        except Exception as e:
+                            print('Weekly xato:', e)
+        except Exception as e:
+            print('Scheduler xato:', e)
+        time.sleep(60)
 # ============ FLASK - RENDER + UPTIMEROBOT UCHUN ============
 # UptimeRobot har 5 daqiqada /ping ga kiradi, Render uxlamaydi
 flask_app = Flask(__name__)
@@ -450,6 +738,7 @@ def run_bot():
         setup_bot_profile()
     except Exception as e:
         print("Profil sozlash:", e)
+    threading.Thread(target=scheduler_loop, daemon=True).start()
     print("Bot ishga tushdi... 🔥")
     # 409 bo'lsa, 5 soniya kutib qayta urinish - o'zi tuzaladi
     while True:
