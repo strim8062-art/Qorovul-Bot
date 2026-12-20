@@ -141,22 +141,6 @@ def get_username_cached(chat_id, user_id):
 def get_name(user):
     return user.username if user.username else user.first_name
 
-def main_menu():
-    m=InlineKeyboardMarkup(row_width=2)
-    buttons=[
-        ("😂 Hazil","menu_hazil"),("🧠 Fakt","menu_fakt"),
-        ("🎯 Savol","menu_savol"),("🧩 Topishmoq","menu_topishmoq"),
-        ("🤔 Haqiqat","menu_haqiqat"),("🔥 Jasorat","menu_jasorat"),
-        ("🔫 Ruletka","menu_ruletka"),("🎡 G'ildirak","menu_gildirak"),
-        ("🎁 Bonus","menu_bonus"),("🏆 Reyting","menu_reyting"),
-        ("🧠 Viktorina","menu_viktorina"),("🎲 Kim","menu_kim"),
-        ("👤 Profil","menu_profil"),("⭐ Top","menu_top"),
-        ("📜 Qoidalar","menu_qoidalar"),("🎮 O'yinlar","menu_oyin"),
-        ("📖 Yo'riqnoma","menu_yoriqnoma"),
-    ]
-    m.add(*[InlineKeyboardButton(t,callback_data=d) for t,d in buttons])
-    return m
-
 def is_admin(user_id):
     return user_id in ADMIN_IDS
 
@@ -223,7 +207,7 @@ def on_leave(message):
 # ============ 3. KOMANDALAR ============
 @bot.message_handler(commands=['start'])
 def cmd_start(message):
-    bot.reply_to(message, "Salom dostim! Men Qorovulman 🛡️\nPastdagi tugmalardan birini bosib ishlataver 👇", reply_markup=main_menu())
+    bot.reply_to(message, "Salom dostim! Men Qorovulman 🛡️ Tugmalardan birini bos 👇", reply_markup=main_menu())
 
 @bot.message_handler(commands=['qoidalar'])
 def cmd_qoidalar(message):
@@ -288,7 +272,15 @@ def cmd_fakt(message): bot.reply_to(message, random.choice(FAKTLAR))
 def cmd_savol(message): bot.reply_to(message, random.choice(SAVOLLAR))
 @bot.message_handler(commands=['topishmoq'])
 def cmd_topishmoq(message):
-    q,a=random.choice(TOPISHMOQLAR); bot.reply_to(message, f"🧩 Topishmoq: {q}\nJavobni yozing!")
+    q,a=random.choice(TOPISHMOQLAR); riddle_state[message.chat.id]=a
+    bot.reply_to(message, "🧩 Topishmoq: "+q+"\n\nJavobni yozing! Birinchi togri topganga +20 ball ⭐\nTopolmasangiz: /javob")
+
+@bot.message_handler(commands=['javob'])
+def cmd_javob(message):
+    a=riddle_state.pop(message.chat.id,None)
+    if a: bot.reply_to(message, "🧩 Javob: "+a+"\nYana oynash: /topishmoq")
+    else: bot.reply_to(message, "Hozir topishmoq yo'q. Boshlash: /topishmoq")
+
 @bot.message_handler(commands=['haqiqat'])
 def cmd_haqiqat(message): bot.reply_to(message, random.choice(["🤔 Haqiqat: Oxirgi marta qachon yolg'on gapirding? 😏","🤔 Haqiqat: Guruhda kimga havas qilasan?","🤔 Haqiqat: Eng uyatli voqeangni ayt! 😂"]))
 @bot.message_handler(commands=['jasorat'])
@@ -333,6 +325,7 @@ def cmd_reyting(message):
     bot.reply_to(message,txt)
 VIKTORINA=[("O'zbekiston poytaxti?",["Samarqand","Toshkent","Buxoro","Xiva"],1),("2+2x2=?",["6","8","4","10"],0),("Eng katta sayyora?",["Mars","Yer","Yupiter","Venera"],2),("Suv formulasi?",["CO2","H2O","O2","NaCl"],1)]
 quiz_state={}
+riddle_state={}  # chat_id -> javob
 @bot.message_handler(commands=['viktorina'])
 def cmd_viktorina(message):
     q,opts,correct=random.choice(VIKTORINA); quiz_state[message.chat.id]=correct; m=InlineKeyboardMarkup()
@@ -390,94 +383,60 @@ def handle_chat(message):
 
 
 
-# ============ TUGMALI MENYU /start /help ============
-@bot.callback_query_handler(func=lambda c: c.data.startswith("menu_"))
-def on_menu(call):
-    action=call.data.replace("menu_",""); chat_id=call.message.chat.id; user=call.from_user
-    bot.answer_callback_query(call.id)
-    if action=="hazil": bot.send_message(chat_id, random.choice(HAZILLAR))
-    elif action=="fakt": bot.send_message(chat_id, random.choice(FAKTLAR))
-    elif action=="savol": bot.send_message(chat_id, random.choice(SAVOLLAR))
-    elif action=="topishmoq":
-        q,a=random.choice(TOPISHMOQLAR); bot.send_message(chat_id,f"🧩 Topishmoq: {q}\nJavobni yozing!")
-    elif action=="haqiqat": bot.send_message(chat_id, random.choice(["🤔 Haqiqat: Oxirgi marta qachon yolg'on gapirding? 😏","🤔 Haqiqat: Guruhda kimga havas qilasan?"]))
-    elif action=="jasorat": bot.send_message(chat_id, random.choice(["🔥 Jasorat: Ovozli xabar bilan qo'shiq ayt! 🎤","🔥 Jasorat: Profil rasmingni 1 soatga mushukka o'zgartir! 🐱"]))
-    elif action=="ruletka":
-        bot.send_message(chat_id, f"🔫 BANG! @{get_name(user)} yutqazdi! 😂" if random.random()<0.3 else f"😅 Phew! @{get_name(user)} omon qoldi!")
-    elif action=="gildirak":
-        prize=random.choice([0,5,10,20,50,100,200])
-        if prize==0: bot.send_message(chat_id,f"🎡 @{get_name(user)} bo'sh chiqdi 😅")
-        else: tot=add_points(chat_id,user.id,prize); bot.send_message(chat_id,f"🎡 +{prize} ball @{get_name(user)}!\n⭐ Jami: {tot}")
-    elif action=="bonus":
-        db.setdefault("last_bonus",{}); k=f"{chat_id}_{user.id}"; today=datetime.now().strftime("%Y-%m-%d")
-        if db["last_bonus"].get(k)==today: bot.send_message(chat_id,f"🎁 @{get_name(user)} bugungi bonusni olding! Balling: {get_points(chat_id,user.id)}")
-        else:
-            db["last_bonus"][k]=today; amt=random.choice([10,20,30,50,100]); tot=add_points(chat_id,user.id,amt)
-            bot.send_message(chat_id,f"🎁 +{amt} ball @{get_name(user)}!\n⭐ Jami: {tot}")
-    elif action=="reyting":
-        pref=f"{chat_id}_"; rows=sorted([(k,v) for k,v in db.setdefault("points",{}).items() if k.startswith(pref)],key=lambda x:x[1],reverse=True)[:10]
-        if not rows: bot.send_message(chat_id,"Hali ball yo'q, Bonus tugmasini bos! 🎁")
-        else:
-            txt="🏆 BALL REYTINGI:\n\n"
-            for i,(k,v) in enumerate(rows):
-                uid=k[len(pref):]
-                try: name=get_name(bot.get_chat_member(chat_id,int(uid)).user)
-                except: name=uid
-                txt+=f"{i+1}. @{name} - {v} ball\n"
-            bot.send_message(chat_id,txt)
-    elif action=="viktorina":
-        q,opts,correct=random.choice(VIKTORINA); quiz_state[chat_id]=correct; m=InlineKeyboardMarkup()
-        for i,o in enumerate(opts): m.add(InlineKeyboardButton(o,callback_data=f"quiz_{i}"))
-        bot.send_message(chat_id,f"🧠 VIKTORINA:\n\n{q}\nTo'g'ri javob +20 ball!",reply_markup=m)
-    elif action=="kim":
-        pref=f"{chat_id}_"; users=[k[len(pref):] for k in db.get("messages_count",{}) if k.startswith(pref)]
-        if not users: bot.send_message(chat_id,"Avval bir oz yozinglar 😅")
-        else:
-            uid=random.choice(users)
-            try: name=get_name(bot.get_chat_member(chat_id,int(uid)).user)
-            except: name=uid
-            bot.send_message(chat_id,f"🎲 Bugun eng omadli kim?\n👉 @{name} 😂")
-    elif action=="profil": bot.send_message(chat_id,f"👤 @{get_name(user)}\n⭐ Balling: {get_points(chat_id,user.id)}\nBatafsil: /profil")
-    elif action=="top": bot.send_message(chat_id,"⭐ Eng faollar uchun /top yozing")
-    elif action=="qoidalar": bot.send_message(chat_id,"📜 Qoidalar:\n1. So'kinmaymiz\n2. Reklama yo'q\n3. Spam yo'q\n4. Hurmat qilamiz 😎")
-    elif action=="yoriqnoma": cmd_yoriqnoma(call.message)
-    elif action=="oyin": bot.send_message(chat_id,"🎮 Tugmalardan birini bosib o'ynang!",reply_markup=main_menu())
-
-
+# ============ TUGMALI MENYU + YORIQNOMA ============
+def main_menu():
+    m=InlineKeyboardMarkup(row_width=2)
+    btns=[("😂 Hazil","menu_hazil"),("🧠 Fakt","menu_fakt"),("🎯 Savol","menu_savol"),("🧩 Topishmoq","menu_topishmoq"),("🤔 Haqiqat","menu_haqiqat"),("🔥 Jasorat","menu_jasorat"),("🔫 Ruletka","menu_ruletka"),("🎡 G'ildirak","menu_gildirak"),("🎁 Bonus","menu_bonus"),("🏆 Reyting","menu_reyting"),("🧠 Viktorina","menu_viktorina"),("🎲 Kim","menu_kim"),("👤 Profil","menu_profil"),("⭐ Top","menu_top"),("📜 Qoidalar","menu_qoidalar"),("📖 Yo'riqnoma","menu_yoriqnoma")]
+    m.add(*[InlineKeyboardButton(t,callback_data=d) for t,d in btns]); return m
 
 @bot.message_handler(commands=['yoriqnoma','qollanma'])
 def cmd_yoriqnoma(message):
-    bot.reply_to(message,
-        "📖 <b>YO'RIQNOMA - Qorovul bot haqida</b>\n\n"
-        "Men do'stlar guruhi qorovuliman 🛡️ Yangi odamni tekshiraman, reklama va haqorat so'zlarni o'chiraman, guruhni qiziqarli o'yinlar bilan jonlantiraman.\n\n"
-        "🎮 <b>Qiziqarli:</b>\n"
-        "/hazil - hazil aytadi 😂\n"
-        "/fakt - qiziq fakt aytadi 🧠\n"
-        "/savol - muhokama savoli beradi, hamma javob yozadi 🎯\n"
-        "/topishmoq - topishmoq beradi, javobini topasizlar 🧩\n"
-        "/haqiqat - haqiqat savoli beradi 🤔\n"
-        "/jasorat - bajarish uchun vazifa beradi 🔥\n"
-        "/oyin - o'yinlar ro'yxatini ko'rsatadi 🎮\n"
-        "/ruletka - omadingni sinaysan, yutqazishing ham mumkin 🔫\n"
-        "/kim - guruhdan tasodifiy odam tanlaydi 🎲\n"
-        "/duel - do'sting xabariga reply qilib yozasan, bot g'olibni tanlaydi ⚔️\n"
-        "/moslik - do'stingga reply qilib yozasan, mosligingiz % chiqadi ❤️\n\n"
-        "⭐ <b>Ball tizimi:</b>\n"
-        "/bonus - har kuni 1 marta ball beradi 🎁\n"
-        "/gildirak - omad g'ildiragi, ball yutasan 🎡\n"
-        "/viktorina - savol va tugmalar chiqadi, to'g'ri bossang +20 ball 🧠\n"
-        "/reyting - kim eng ko'p ball yig'ganini ko'rsatadi 🏆\n\n"
-        "👤 <b>Ma'lumot:</b>\n"
-        "/profil - darajang, balling, statistikang\n"
-        "/top - eng ko'p yozgan do'stlar\n"
-        "/qoidalar - guruh qoidalari 📜\n"
-        "/tugilgan 15.12 - tug'ilgan kuningni yozib qo'yasan, o'sha kuni tabriklayman 🎂\n"
-        "/hafta - haftalik natija\n"
-        "/test - bot ishlayaptimi tekshirish ✅\n"
-        "/help - tugmali menyu\n\n"
-        "💬 <b>Suhbat:</b> menga <b>qorovul</b>, <b>salom</b>, <b>zerikdim</b> deb yozsang ham javob beraman.\n\n"
-        "🛡️ <b>Adminlar uchun:</b> /warn /mute /ban - reply qilib yoziladi. /addbad so'z - taqiqlangan so'z qo'shish. /listbad - ro'yxat. /statistika - hisobot."
-    )
+    txt=("📖 YO'RIQNOMA - Qorovul bot\n\n"
+    "Men guruh qorovuliman 🛡️ Reklama va haqoratni o'chiraman, o'yinlar bilan guruhni jonlantiraman.\n\n"
+    "/hazil - hazil aytadi 😂\n/fakt - qiziq fakt 🧠\n/savol - muhokama savoli 🎯\n"
+    "/topishmoq - topishmoq, birinchi to'g'ri yozgan +20 ball 🧩\n/javob - topishmoq javobi 💡\n"
+    "/haqiqat - haqiqat savoli 🤔\n/jasorat - vazifa beradi 🔥\n/oyin - o'yinlar 🎮\n"
+    "/ruletka - omad sinash 🔫\n/kim - tasodifiy odam 🎲\n/duel - reply qilib duel ⚔️\n/moslik - reply qilib moslik ❤️\n\n"
+    "/bonus - har kuni ball 🎁\n/gildirak - omad g'ildiragi 🎡\n/viktorina - tugmali savol +20 ball 🧠\n/reyting - ball reytingi 🏆\n\n"
+    "/profil - profiling 👤\n/top - eng faollar ⭐\n/qoidalar - qoidalar 📜\n/tugilgan 15.12 - tug'ilgan kun 🎂\n/hafta - haftalik natija\n/test - tekshirish ✅\n/help - tugmali menyu\n\n"
+    "💬 qorovul, salom, zerikdim desang ham javob beraman.\n"
+    "🛡️ Admin: /warn /mute /ban /addbad /listbad /statistika")
+    bot.reply_to(message, txt)
+
+@bot.callback_query_handler(func=lambda c: c.data.startswith("menu_"))
+def on_menu(call):
+    a=call.data[5:]; cid=call.message.chat.id; u=call.from_user; bot.answer_callback_query(call.id)
+    if a=="hazil": bot.send_message(cid,random.choice(HAZILLAR))
+    elif a=="fakt": bot.send_message(cid,random.choice(FAKTLAR))
+    elif a=="savol": bot.send_message(cid,random.choice(SAVOLLAR))
+    elif a=="topishmoq":
+        q,ans=random.choice(TOPISHMOQLAR); riddle_state[cid]=ans; bot.send_message(cid,"🧩 Topishmoq: "+q+"\n\nJavobni yozing! +20 ball ⭐")
+    elif a=="haqiqat": bot.send_message(cid,"🤔 Haqiqat: Oxirgi marta qachon yolg'on gapirding? 😏")
+    elif a=="jasorat": bot.send_message(cid,"🔥 Jasorat: Ovozli xabar bilan qo'shiq ayt! 🎤")
+    elif a=="ruletka": bot.send_message(cid,("🔫 BANG! @"+get_name(u)+" yutqazdi! 😂") if random.random()<0.3 else ("😅 Phew! @"+get_name(u)+" omon qoldi!"))
+    elif a=="gildirak":
+        pr=random.choice([0,5,10,20,50,100,200])
+        if pr==0: bot.send_message(cid,"🎡 @"+get_name(u)+" bo'sh chiqdi 😅")
+        else: bot.send_message(cid,f"🎡 +{pr} ball @{get_name(u)}! Jami: {add_points(cid,u.id,pr)}")
+    elif a=="bonus":
+        db.setdefault("last_bonus",{}); k=f"{cid}_{u.id}"; today=datetime.now().strftime("%Y-%m-%d")
+        if db["last_bonus"].get(k)==today: bot.send_message(cid,f"🎁 Bugungi bonusni olding! Balling: {get_points(cid,u.id)}")
+        else:
+            db["last_bonus"][k]=today; amt=random.choice([10,20,30,50,100]); bot.send_message(cid,f"🎁 +{amt} ball! Jami: {add_points(cid,u.id,amt)}")
+    elif a=="reyting":
+        pref=f"{cid}_"; rows=sorted([(k,v) for k,v in db.setdefault("points",{}).items() if k.startswith(pref)],key=lambda x:x[1],reverse=True)[:10]
+        bot.send_message(cid,"🏆 Reyting:\n"+"\n".join([f"{i+1}. {v} ball" for i,(k,v) in enumerate(rows)]) if rows else "Hali ball yo'q, Bonus bos! 🎁")
+    elif a=="viktorina":
+        q,opts,correct=random.choice(VIKTORINA); quiz_state[cid]=correct; m=InlineKeyboardMarkup()
+        for i,o in enumerate(opts): m.add(InlineKeyboardButton(o,callback_data=f"quiz_{i}"))
+        bot.send_message(cid,"🧠 VIKTORINA:\n\n"+q,reply_markup=m)
+    elif a=="kim":
+        pref=f"{cid}_"; users=[k[len(pref):] for k in db.get("messages_count",{}) if k.startswith(pref)]
+        bot.send_message(cid,"🎲 Avval bir oz yozinglar 😅" if not users else "🎲 Bugun eng omadli kim? Tanladim, /kim yozib ko'r 😂")
+    elif a=="profil": bot.send_message(cid,f"👤 @{get_name(u)}\n⭐ Balling: {get_points(cid,u.id)}")
+    elif a=="top": bot.send_message(cid,"⭐ /top yozing")
+    elif a=="qoidalar": bot.send_message(cid,"📜 1. So'kinmaymiz 2. Reklama yo'q 3. Spam yo'q 4. Hurmat 😎")
+    elif a=="yoriqnoma": cmd_yoriqnoma(call.message)
 
 
 # ============ ADMIN KOMANDALAR ============
@@ -908,33 +867,7 @@ def health():
 def setup_bot_profile():
     try:
 
-        bot.set_my_commands([
-            BotCommand("start", "Botni boshlash"),
-            BotCommand("help", "Yordam va tugmalar"),
-            BotCommand("yoriqnoma", "Har bir komanda nima qiladi 📖"),
-            BotCommand("hazil", "Hazil aytadi 😂"),
-            BotCommand("fakt", "Qiziq fakt 🧠"),
-            BotCommand("savol", "Muhokama savoli 🎯"),
-            BotCommand("topishmoq", "Topishmoq 🧩"),
-            BotCommand("haqiqat", "Haqiqat o'yini 🤔"),
-            BotCommand("jasorat", "Jasorat o'yini 🔥"),
-            BotCommand("oyin", "O'yinlar ro'yxati 🎮"),
-            BotCommand("ruletka", "Omadingni sina 🔫"),
-            BotCommand("gildirak", "Omad g'ildiragi 🎡"),
-            BotCommand("bonus", "Kunlik bonus 🎁"),
-            BotCommand("reyting", "Ball reytingi 🏆"),
-            BotCommand("viktorina", "Viktorina o'yini 🧠"),
-            BotCommand("kim", "Tasodifiy odam tanlaydi 🎲"),
-            BotCommand("duel", "Reply qilib duel ⚔️"),
-            BotCommand("moslik", "Reply qilib moslik ❤️"),
-            BotCommand("profil", "Sening profiling 👤"),
-            BotCommand("top", "Eng faollar ⭐"),
-            BotCommand("qoidalar", "Guruh qoidalari 📜"),
-            BotCommand("tugilgan", "Tug'ilgan kun yozish 🎂"),
-            BotCommand("hafta", "Haftalik natija 📅"),
-            BotCommand("test", "Bot ishlayaptimi tekshirish ✅"),
-        ])
-        print("Komandalar menyusi sozlandi ✅")
+        bot.set_my_commands([BotCommand("start","Boshlash"),BotCommand("help","Tugmali menyu"),BotCommand("yoriqnoma","Har bir komanda nima qiladi 📖"),BotCommand("hazil","Hazil 😂"),BotCommand("fakt","Qiziq fakt 🧠"),BotCommand("savol","Savol 🎯"),BotCommand("topishmoq","Topishmoq 🧩"),BotCommand("javob","Topishmoq javobi 💡"),BotCommand("haqiqat","Haqiqat 🤔"),BotCommand("jasorat","Jasorat 🔥"),BotCommand("oyin","O'yinlar 🎮"),BotCommand("ruletka","Ruletka 🔫"),BotCommand("gildirak","Omad g'ildiragi 🎡"),BotCommand("bonus","Kunlik bonus 🎁"),BotCommand("reyting","Reyting 🏆"),BotCommand("viktorina","Viktorina 🧠"),BotCommand("kim","Tasodifiy odam 🎲"),BotCommand("duel","Reply duel ⚔️"),BotCommand("moslik","Reply moslik ❤️"),BotCommand("profil","Profil 👤"),BotCommand("top","Eng faollar ⭐"),BotCommand("qoidalar","Qoidalar 📜"),BotCommand("tugilgan","Tug'ilgan kun 🎂"),BotCommand("hafta","Hafta 📅"),BotCommand("test","Tekshirish ✅")])
         bot.set_my_name("Qorovul 🛡️ | Do'stlar Guruhi")
         bot.set_my_description("🛡️ Qorovul - Do'stlar guruhi qorovuli\n\n✅ Captcha, so'kinish nazorati\n🚫 Reklama va spamga qarshi\n🏆 Reyting va profil tizimi\n\nGuruhga qo'shib, admin qiling!")
         bot.set_my_short_description("Do'stlar guruhi qorovuli 🛡️")
