@@ -28,19 +28,12 @@ def get_bad_words():
 # Yengil so'zlar - faqat hazil bilan javob beradi
 
 def normalize_text(s):
-    s=(s or "").lower()
-    # harflarni qoldiramiz, b l a / bl.a / b-l-a ham bla bo'ladi
-    s=re.sub(r"[^a-zà-ÿа-яёўқғҳ']", "", s)
-    # blaa, blaaa -> bla ; ahmooooq -> ahmoq
-    s=re.sub(r"(.)\1+", r"\1", s)
-    return s
-
+    s=(s or "").lower(); s=re.sub(r"[^a-zà-ÿа-яёўқғҳ']","",s); return re.sub(r"(.)\1+",r"\1",s)
 def contains_bad_word(text):
     norm=normalize_text(text)
     for word in get_bad_words():
         w=normalize_text(word)
-        if w and w in norm:
-            return word
+        if w and w in norm: return word
     return None
 
 SOFT_BAD_WORDS = ["ahmoq", "tentak", "jinni", "esiz"]
@@ -312,121 +305,82 @@ def cmd_qiziq(message): bot.reply_to(message, "🔥 /hazil /fakt /savol /topishm
 
 
 
-# ============ 1-QISM: BONUS, REYTING, VIKTORINA, KIM, MOSLIK, G'ILDIRAK ============
-def points_key(chat_id,user_id): return f"{chat_id}_{user_id}"
-def add_points(chat_id,user_id,amount):
-    db.setdefault("points",{}); k=points_key(chat_id,user_id)
-    db["points"][k]=db["points"].get(k,0)+amount; save_data(); return db["points"][k]
-def get_points(chat_id,user_id):
-    return db.setdefault("points",{}).get(points_key(chat_id,user_id),0)
-
+# BONUS REYTING VIKTORINA KIM MOSLIK GILDIRAK SUHBAT
+def add_points(cid,uid,amt):
+    db.setdefault("points",{}); k=f"{cid}_{uid}"; db["points"][k]=db["points"].get(k,0)+amt; save_data(); return db["points"][k]
+def get_points(cid,uid): return db.setdefault("points",{}).get(f"{cid}_{uid}",0)
 @bot.message_handler(commands=['bonus'])
 def cmd_bonus(message):
-    db.setdefault("last_bonus",{}); k=points_key(message.chat.id,message.from_user.id); today=datetime.now().strftime("%Y-%m-%d")
-    if db["last_bonus"].get(k)==today:
-        bot.reply_to(message, f"🎁 Bugungi bonusni olding dostim! Balling: {get_points(message.chat.id,message.from_user.id)}\nErtaga yana kel!"); return
-    db["last_bonus"][k]=today; amount=random.choice([10,20,30,50,100]); total=add_points(message.chat.id,message.from_user.id,amount)
-    bot.reply_to(message, f"🎁 Tabriklaymiz @{get_name(message.from_user)}! +{amount} ball olding!\n⭐ Jami balling: {total}\nReyting: /reyting")
-
+    db.setdefault("last_bonus",{}); k=f"{message.chat.id}_{message.from_user.id}"; today=datetime.now().strftime("%Y-%m-%d")
+    if db["last_bonus"].get(k)==today: bot.reply_to(message,f"🎁 Bugungi bonusni olding! Balling: {get_points(message.chat.id,message.from_user.id)}"); return
+    db["last_bonus"][k]=today; amt=random.choice([10,20,30,50,100]); tot=add_points(message.chat.id,message.from_user.id,amt)
+    bot.reply_to(message,f"🎁 +{amt} ball olding @{get_name(message.from_user)}!\n⭐ Jami: {tot}")
 @bot.message_handler(commands=['reyting','ball'])
 def cmd_reyting(message):
-    db.setdefault("points",{}); pref=f"{message.chat.id}_"
-    rows=sorted([(k,v) for k,v in db["points"].items() if k.startswith(pref)],key=lambda x:x[1],reverse=True)[:10]
-    if not rows:
-        bot.reply_to(message,"Hali ball yo'q. Birinchi bo'lib /bonus yoz! 🎁"); return
-    medals=["🥇","🥈","🥉","4.","5.","6.","7.","8.","9.","10."]; txt="🏆 BALL REYTINGI:\n\n"
+    pref=f"{message.chat.id}_"; rows=sorted([(k,v) for k,v in db.setdefault("points",{}).items() if k.startswith(pref)],key=lambda x:x[1],reverse=True)[:10]
+    if not rows: bot.reply_to(message,"Hali ball yo'q, /bonus yoz! 🎁"); return
+    txt="🏆 BALL REYTINGI:\n\n"
     for i,(k,v) in enumerate(rows):
         uid=k[len(pref):]
         try: name=get_name(bot.get_chat_member(message.chat.id,int(uid)).user)
         except: name=uid
-        txt+=f"{medals[i]} @{name} - {v} ball\n"
+        txt+=f"{i+1}. @{name} - {v} ball\n"
     bot.reply_to(message,txt)
-
-VIKTORINA=[
- ("O'zbekiston poytaxti qaysi?",["Samarqand","Toshkent","Buxoro","Xiva"],1),
- ("2 + 2 x 2 = ?",["6","8","4","10"],0),
- ("Eng katta sayyora qaysi?",["Mars","Yer","Yupiter","Venera"],2),
- ("Suvning formulasi?",["CO2","H2O","O2","NaCl"],1),
- ("Bir yilda nechta oy bor?",["10","11","12","13"],2),
-]
+VIKTORINA=[("O'zbekiston poytaxti?",["Samarqand","Toshkent","Buxoro","Xiva"],1),("2+2x2=?",["6","8","4","10"],0),("Eng katta sayyora?",["Mars","Yer","Yupiter","Venera"],2),("Suv formulasi?",["CO2","H2O","O2","NaCl"],1)]
 quiz_state={}
 @bot.message_handler(commands=['viktorina'])
 def cmd_viktorina(message):
-    q,opts,correct=random.choice(VIKTORINA); quiz_state[message.chat.id]=(correct,q)
-    m=InlineKeyboardMarkup()
+    q,opts,correct=random.choice(VIKTORINA); quiz_state[message.chat.id]=correct; m=InlineKeyboardMarkup()
     for i,o in enumerate(opts): m.add(InlineKeyboardButton(o,callback_data=f"quiz_{i}"))
-    bot.send_message(message.chat.id,f"🧠 VIKTORINA:\n\n{q}\n\nTo'g'ri javob +20 ball!",reply_markup=m)
-
-@bot.callback_query_handler(func=lambda c: c.data.startswith("quiz_"))
+    bot.send_message(message.chat.id,f"🧠 VIKTORINA:\n\n{q}\nTo'g'ri javob +20 ball!",reply_markup=m)
+@bot.callback_query_handler(func=lambda c:c.data.startswith("quiz_"))
 def on_quiz(call):
-    st=quiz_state.get(call.message.chat.id)
-    if not st: bot.answer_callback_query(call.id,"Bu viktorina tugagan, /viktorina yoz!"); return
-    correct,q=st; chosen=int(call.data.split("_")[1])
-    if chosen==correct:
-        del quiz_state[call.message.chat.id]; total=add_points(call.message.chat.id,call.from_user.id,20)
-        bot.answer_callback_query(call.id,"To'g'ri! +20 ball 🎉")
-        bot.send_message(call.message.chat.id,f"🎉 @{get_name(call.from_user)} to'g'ri topdi! +20 ball\n⭐ Jami: {total}")
-    else:
-        bot.answer_callback_query(call.id,"Xato dostim, yana urinib ko'r! 😅",show_alert=True)
-
+    correct=quiz_state.get(call.message.chat.id)
+    if correct is None: bot.answer_callback_query(call.id,"Tugagan, /viktorina yoz!"); return
+    if int(call.data.split("_")[1])==correct:
+        del quiz_state[call.message.chat.id]; tot=add_points(call.message.chat.id,call.from_user.id,20)
+        bot.answer_callback_query(call.id,"To'g'ri! +20 🎉"); bot.send_message(call.message.chat.id,f"🎉 @{get_name(call.from_user)} to'g'ri topdi! +20\n⭐ Jami: {tot}")
+    else: bot.answer_callback_query(call.id,"Xato, yana urin! 😅",show_alert=True)
 @bot.message_handler(commands=['kim'])
 def cmd_kim(message):
     pref=f"{message.chat.id}_"; users=[k[len(pref):] for k in db.get("messages_count",{}) if k.startswith(pref)]
-    if not users:
-        bot.reply_to(message,"Avval guruhda bir oz yozinglar, keyin tanlayman 😅"); return
+    if not users: bot.reply_to(message,"Avval bir oz yozinglar 😅"); return
     uid=random.choice(users)
     try: name=get_name(bot.get_chat_member(message.chat.id,int(uid)).user)
     except: name=uid
-    qs=["Bugun eng ko'p uxlagan kim?","Guruhdagi eng kulgili odam kim?","Bugun eng omadli odam kim?","Eng ko'p telefon ishlatadigan kim?","Bugun hamma uchun choy damlaydigan kim?"]
-    bot.reply_to(message,f"🎲 {random.choice(qs)}\n\n👉 @{name} 😂")
-
+    q=random.choice(['Bugun eng kop uxlagan kim?','Eng kulgili odam kim?','Bugun eng omadli kim?'])
+    bot.reply_to(message,f"🎲 {q}\n👉 @{name} 😂")
 @bot.message_handler(commands=['moslik'])
 def cmd_moslik(message):
-    if not message.reply_to_message:
-        bot.reply_to(message,"Kim bilan moslik? O'sha odamning xabariga reply qilib /moslik yoz! ❤️"); return
-    a=message.from_user.id; b=message.reply_to_message.from_user.id
-    percent=(hash((min(a,b),max(a,b),datetime.now().strftime("%Y-%m-%d"))) % 101)
-    bot.reply_to(message,f"❤️ MOSLIK:\n@{get_name(message.from_user)} + @{get_name(message.reply_to_message.from_user)}\n\n💘 {percent}%")
-
+    if not message.reply_to_message: bot.reply_to(message,"Reply qilib /moslik yoz! ❤️"); return
+    a,b=message.from_user.id,message.reply_to_message.from_user.id; percent=hash((min(a,b),max(a,b),datetime.now().strftime("%Y-%m-%d")))%101
+    bot.reply_to(message,f"❤️ @{get_name(message.from_user)} + @{get_name(message.reply_to_message.from_user)}\n💘 {percent}%")
 @bot.message_handler(commands=['gildirak'])
 def cmd_gildirak(message):
     prize=random.choice([0,5,10,20,50,100,200])
-    if prize==0: bot.reply_to(message,f"🎡 G'ildirak aylandi... @{get_name(message.from_user)} bu safar bo'sh chiqdi 😅 Yana urin!")
-    else:
-        total=add_points(message.chat.id,message.from_user.id,prize)
-        bot.reply_to(message,f"🎡 G'ildirak aylandi...\n🎉 @{get_name(message.from_user)} +{prize} ball yutdi!\n⭐ Jami: {total}")
-
-
-
-# ============ BOT BILAN SUHBAT (22) ============
+    if prize==0: bot.reply_to(message,f"🎡 @{get_name(message.from_user)} bo'sh chiqdi 😅")
+    else: tot=add_points(message.chat.id,message.from_user.id,prize); bot.reply_to(message,f"🎡 +{prize} ball @{get_name(message.from_user)}!\n⭐ Jami: {tot}")
 CHAT_RULES=[
- (["assalom","salom"], ["Va alaykum assalom dostim! 👋 Qandaysan?","Salom salom! 🔥 Guruh jonlandimi?","Ooo salom! Men seni kutib turgandim 😎"]),
- (["qandaysan","qalesan","yaxshimisan"], ["Zo'rman dostim! Men uxlamayman, doim qorovullikdaman 🛡️ Sen qandaysan?","Yaxshi! Sen yozganingdan keyin yanada yaxshi bo'ldim 😂"]),
- (["zerikdim","zerikyapman","zerikib"], ["Zerikdingmi? Unda /oyin yoz, o'ynaymiz! 🎮","Zerikma dostim, /hazil yoz, kuldiraman 😂","Qani /gildirak aylantir, omadingni sinaymiz 🎡"]),
- (["nima qilay","nima qilamiz","nima gap"], ["Gap ko'p dostim! /savol yoz, muhokama qilamiz 🎯","Meningcha /viktorina o'ynaymiz, kim aqlli ekan ko'ramiz 🧠"]),
- (["qayerdasizlar","qayerdasiz","kim bor"], ["Men borman! 🙋 Qolganlar uxlayaptimi? Uyg'otinglar!","Qorovul shu yerda! Qolgan dostlar qayerda? 👀"]),
- (["rahmat","raxmat"], ["Arzimaydi dostim! ❤️","Doim xizmatdaman 🛡️"]),
- (["uxlayapsanmi","uxladingmi"], ["Men uxlamayman dostim, 24 soat qorovulman 😎","Uxlasam guruhni kim qo'riqlaydi? 😂"]),
- (["qorovul"], ["Ha dostim, eshityapman! 👂 Nima gap?","Chaqirdingmi? Men shu yerdaman 🛡️","Labay dostim! Buyruq ber 😎"]),
- (["dostim"], ["Ha dostim, ayt! 😊","Dostim deganing yoqdi, davom et 🔥"]),
- (["yaxshi"], ["Yaxshi bo'lsa zo'r! 🔥","Mana shunaqa kayfiyat kerak guruhga!"]),
- (["yomon","xafa"], ["Xafa bo'lma dostim, /hazil yoz, kayfiyating ko'tariladi 😂","Nima bo'ldi? Ayt, eshitaman 👂"]),
- (["kul","😂"], ["Kulging yuqumli ekan, men ham kuldim 😂","Mana shunaqa kulib turish kerak!"]),
+ (["assalom","salom"],["Va alaykum assalom dostim! 👋","Salom salom! 🔥 Qandaysan?"]),
+ (["qandaysan","qalesan"],["Zo'rman dostim! Sen qandaysan? 🛡️","Yaxshi! Sen yozganingdan keyin yanada yaxshi 😂"]),
+ (["zerikdim","zerikyapman"],["Zerikdingmi? /oyin yoz, o'ynaymiz! 🎮","/hazil yoz, kuldiraman 😂"]),
+ (["nima qilay","nima gap"],["/savol yoz, muhokama qilamiz 🎯","/viktorina o'ynaymiz 🧠"]),
+ (["qayerdasizlar","kim bor"],["Men borman! 🙋 Qolganlar qayerda? 👀"]),
+ (["rahmat","raxmat"],["Arzimaydi dostim! ❤️"]),
+ (["uxlayapsanmi"],["Men uxlamayman, 24 soat qorovulman 😎"]),
+ (["qorovul"],["Ha dostim, eshityapman! 👂 Nima gap?","Chaqirdingmi? Men shu yerdaman 🛡️","Labay dostim! 😎"]),
+ (["dostim"],["Ha dostim, ayt! 😊"]),
+ (["xafa","yomon"],["Xafa bo'lma, /hazil yoz 😂"]),
 ]
 def handle_chat(message):
     if not message.text or message.text.startswith("/"): return False
     text=message.text.lower()
-    # botga reply qilsa ham suhbat
-    is_reply_to_bot=False
-    try:
-        if message.reply_to_message and message.reply_to_message.from_user and message.reply_to_message.from_user.is_bot:
-            is_reply_to_bot=True
-    except: pass
     for words,replies in CHAT_RULES:
-        if any(w in text for w in words):
-            bot.reply_to(message, random.choice(replies)); return True
-    if is_reply_to_bot:
-        bot.reply_to(message, random.choice(["Ha dostim, davom et, eshityapman 👂","Qiziq gap ekan, yana aytchi 😎","Tushundim! Yana nima gap?","😂 Zo'r aytding dostim!"])); return True
+        if any(w in text for w in words): bot.reply_to(message,random.choice(replies)); return True
+    try:
+        if message.reply_to_message and message.reply_to_message.from_user.is_bot:
+            bot.reply_to(message,random.choice(["Ha dostim, davom et 👂","Qiziq ekan, yana ayt 😎"])); return True
+    except: pass
     return False
 
 
@@ -717,7 +671,7 @@ def cmd_unban(message):
 @bot.message_handler(func=lambda m: True, content_types=['text'])
 def on_message(message):
     if message.chat.type not in ['group', 'supergroup']:
-        return
+        handle_chat(message); return
     if message.from_user.is_bot:
         return
 
@@ -746,7 +700,7 @@ def on_message(message):
             except:
                 pass
 
-    # B) QATTIQ SO'Z - blaa, b l a, bl.a ham ushlanadi
+    # B) QATTIQ SO'Z
     bad_found=contains_bad_word(message.text)
     if bad_found:
         for word in [bad_found]:
@@ -769,7 +723,7 @@ def on_message(message):
 
     # C) YENGIL SO'Z
     for word in SOFT_BAD_WORDS:
-        if normalize_text(word) in normalize_text(message.text):
+        if word in text:
             bot.reply_to(message, random.choice(SOFT_REPLIES))
             break
 
