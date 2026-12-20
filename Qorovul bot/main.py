@@ -258,6 +258,80 @@ def cmd_mening(message):
         f"⚠️ Warnlaring: {warns} ta\n\n"
         f"{'Yaxshi dostsan, davom et! 🔥' if warns == 0 else 'Ehtiyot bol dostim!'}")
 
+
+# ============ QIZIQARLI - GURUHNI JONLANTIRISH (sening fikring) ============
+HAZILLAR2 = [
+    "Nega telefon zaryadi tez tugaydi? Chunki u ham sizlar kabi guruhda o'tiribdi 🔋😂",
+    "Guruhda eng jim odam kim? Men! Men faqat yozishganda gapiraman 🤫",
+    "Adminlar uxlayaptimi? Qorovul uxlamaydi! 🛡️😤",
+]
+FAKTLAR = [
+    "🧠 Bilasanmi? Asal hech qachon buzilmaydi! 3000 yillik asal ham yeyish mumkin!",
+    "🐙 Bilasanmi? Sakkizoyoqning 3 ta yuragi bor!",
+    "🍌 Bilasanmi? Banan - rezavor meva hisoblanadi!",
+    "⚡ Bilasanmi? Chaqmoq Quyoshdan 5 marta issiqroq!",
+]
+SAVOLLAR2 = [
+    "🎯 Bugungi savol: Agar 1 million so'ming bo'lsa, nimaga sarflarding?",
+    "🎯 Savol: Guruhdagi eng kulgili odam kim deb o'ylaysan?",
+    "🎯 Savol: Hozir kayfiyating 1 dan 10 gacha nechchi?",
+    "🎯 Savol: Eng yoqtirgan ovqating nima? Hamma yozsin!",
+]
+TOPISHMOQLAR = [
+    ("Oyoqi yo'q, lekin yuradi. Nima u?", "soat"),
+    ("Qancha olsang ham kamaymaydi. Nima u?", "bilim"),
+    ("Suv ichsa o'ladi, suv ichmasa yashaydi. Nima u?", "olov"),
+]
+
+@bot.message_handler(commands=['hazil'])
+def cmd_hazil2(message):
+    bot.reply_to(message, random.choice(HAZILLAR2 + ["Nega kompyuter shamolladi? Chunki Windows ochiq qoldi 😂"]))
+
+@bot.message_handler(commands=['fakt'])
+def cmd_fakt(message):
+    bot.reply_to(message, random.choice(FAKTLAR))
+
+@bot.message_handler(commands=['savol'])
+def cmd_savol2(message):
+    bot.reply_to(message, random.choice(SAVOLLAR2))
+
+@bot.message_handler(commands=['topishmoq'])
+def cmd_topishmoq(message):
+    q, a = random.choice(TOPISHMOQLAR)
+    bot.reply_to(message, f"🧩 Topishmoq: {q}\nJavobni yoz! To'g'ri topganlar +1 oladi!")
+
+@bot.message_handler(commands=['haqiqat'])
+def cmd_haqiqat2(message):
+    bot.reply_to(message, "🤔 Haqiqat: Oxirgi marta qachon yolg'on gapirding? 😏")
+
+@bot.message_handler(commands=['jasorat'])
+def cmd_jasorat2(message):
+    bot.reply_to(message, "🔥 Jasorat: Guruhga ovozli xabar bilan qo'shiq ayt! 🎤")
+
+@bot.message_handler(commands=['oyun', 'oyin'])
+def cmd_oyun(message):
+    bot.reply_to(message, "🎮 O'yin boshlaymiz!\n/hazil - hazil\n/topishmoq - topishmoq\n/haqiqat - haqiqat\n/jasorat - jasorat\n/duel - duel (reply qilib)\n/ruletka - omad sinash")
+
+@bot.message_handler(commands=['duel'])
+def cmd_duel(message):
+    if not message.reply_to_message:
+        bot.reply_to(message, "Kim bilan duel? O'sha odamning mesajiga reply qilib /duel yoz!")
+        return
+    p1 = get_name(message.from_user); p2 = get_name(message.reply_to_message.from_user)
+    w = random.choice([p1, p2])
+    bot.reply_to(message, f"⚔️ DUEL!\n@{p1} VS @{p2}\n\n🏆 G'olib: @{w} !!! 🎉")
+
+@bot.message_handler(commands=['ruletka'])
+def cmd_ruletka(message):
+    if random.random() < 0.3:
+        bot.reply_to(message, f"🔫 BANG! @{get_name(message.from_user)} yutqazdi! 2 daqiqa faqat emoji yozasan 😂")
+    else:
+        bot.reply_to(message, f"😅 Phew! @{get_name(message.from_user)} omon qoldi!")
+
+@bot.message_handler(commands=['qiziq', 'kun'])
+def cmd_qiziq(message):
+    bot.reply_to(message, "🔥 GURUHNI QIZDIRISH:\n/hazil - hazil\n/fakt - qiziq fakt\n/savol - muhokama savoli\n/topishmoq - topishmoq\n/oyin - o'yinlar\n/duel - duel\n/ruletka - omad\n\nHozir bittasini sinab ko'r! 👇")
+
 # ============ ADMIN KOMANDALAR ============
 
 @bot.message_handler(commands=['addbad'])
@@ -635,6 +709,20 @@ def scheduler_loop():
                                 bot.send_message(chat_id, f'Bugun tugilgan kun! @{name} tabriklaymiz!')
                             except Exception as e:
                                 print('Birthday xato:', e)
+            if now.hour == 10 and now.minute < 2:
+                dk = now.strftime('%Y-%m-%d-10')
+                if db.get('last_daily_q') != dk:
+                    db['last_daily_q'] = dk; save_data()
+                    for chat_id in list(db.get('active_chats', [])):
+                        try: bot.send_message(chat_id, "☀️ Hayrli tong dostlar!\n\n" + random.choice(SAVOLLAR2) + "\n\nJavoblarni kutaman! 👇")
+                        except: pass
+            if now.hour == 21 and now.minute < 2:
+                dk2 = now.strftime('%Y-%m-%d-21')
+                if db.get('last_evening') != dk2:
+                    db['last_evening'] = dk2; save_data()
+                    for chat_id in list(db.get('active_chats', [])):
+                        try: bot.send_message(chat_id, "🌙 Kechki kayfiyat!\n\n" + random.choice(HAZILLAR2) + "\n\nYana: /hazil 😂")
+                        except: pass
             if now.weekday() == 4 and now.hour == 20 and now.minute < 2:
                 week_key = now.strftime('%Y-W%U')
                 if db.get('last_weekly') != week_key:
@@ -678,10 +766,7 @@ def setup_bot_profile():
         print("Profil sozlashda xato:", e)
 
 def run_bot():
-    # 409 FIX: Deploy paytida eski instance hali o'lmagan bo'ladi.
-    # Shuning uchun avval 8 sekund kutamiz, keyin webhook ni o'chirib polling boshlaymiz.
-    print("409 ga qarshi 8 sekund kutaman (eski instance o'lishi uchun)...")
-    time.sleep(8)
+    # 409 Conflict ni o'zi tuzatish: eski webhook / polling ni uzamiz
     try:
         bot.delete_webhook(drop_pending_updates=True)
         print("Eski webhook o'chirildi ✅")
@@ -693,16 +778,15 @@ def run_bot():
         print("Profil sozlash:", e)
     threading.Thread(target=scheduler_loop, daemon=True).start()
     print("Bot ishga tushdi... 🔥")
-    # 409 bo'lsa - demak KOMPYUTERDA ham bot ishlayapti. U yerda to'xtatmaguncha bu yerda ishlamaydi.
-    # Shuning uchun 15 sekund kutib qayta urinamiz, spam qilmaymiz.
+    # 409 bo'lsa, 5 soniya kutib qayta urinish - o'zi tuzaladi
     while True:
         try:
-            bot.infinity_polling(skip_pending=True, timeout=30, long_polling_timeout=30)
+            bot.infinity_polling(skip_pending=True, timeout=60, long_polling_timeout=60)
             break
         except Exception as e:
-            print(f"Polling xato (409 = boshqa joyda ham bot ishlayapti): {e}")
-            print("15 sekund kutib qayta urinaman... Kompyuterdagi botni o'chir!")
-            time.sleep(15)
+            print(f"Polling xato (409 bo'lsa boshqa bot ishlayapti): {e}")
+            print("5 soniya kutib qayta urinaman...")
+            time.sleep(5)
             try:
                 bot.delete_webhook(drop_pending_updates=True)
             except:
