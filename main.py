@@ -5,7 +5,7 @@
 #  pip install pyTelegramBotAPI
 # ==========================================================
 import telebot
-from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton, ChatPermissions
+from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton, ChatPermissions, BotCommand
 import json, os, re, random, time, threading
 from flask import Flask
 from datetime import datetime, timedelta
@@ -152,6 +152,7 @@ def main_menu():
         ("🧠 Viktorina","menu_viktorina"),("🎲 Kim","menu_kim"),
         ("👤 Profil","menu_profil"),("⭐ Top","menu_top"),
         ("📜 Qoidalar","menu_qoidalar"),("🎮 O'yinlar","menu_oyin"),
+        ("📖 Yo'riqnoma","menu_yoriqnoma"),
     ]
     m.add(*[InlineKeyboardButton(t,callback_data=d) for t,d in buttons])
     return m
@@ -439,7 +440,44 @@ def on_menu(call):
     elif action=="profil": bot.send_message(chat_id,f"👤 @{get_name(user)}\n⭐ Balling: {get_points(chat_id,user.id)}\nBatafsil: /profil")
     elif action=="top": bot.send_message(chat_id,"⭐ Eng faollar uchun /top yozing")
     elif action=="qoidalar": bot.send_message(chat_id,"📜 Qoidalar:\n1. So'kinmaymiz\n2. Reklama yo'q\n3. Spam yo'q\n4. Hurmat qilamiz 😎")
+    elif action=="yoriqnoma": cmd_yoriqnoma(call.message)
     elif action=="oyin": bot.send_message(chat_id,"🎮 Tugmalardan birini bosib o'ynang!",reply_markup=main_menu())
+
+
+
+@bot.message_handler(commands=['yoriqnoma','qollanma'])
+def cmd_yoriqnoma(message):
+    bot.reply_to(message,
+        "📖 <b>YO'RIQNOMA - Qorovul bot haqida</b>\n\n"
+        "Men do'stlar guruhi qorovuliman 🛡️ Yangi odamni tekshiraman, reklama va haqorat so'zlarni o'chiraman, guruhni qiziqarli o'yinlar bilan jonlantiraman.\n\n"
+        "🎮 <b>Qiziqarli:</b>\n"
+        "/hazil - hazil aytadi 😂\n"
+        "/fakt - qiziq fakt aytadi 🧠\n"
+        "/savol - muhokama savoli beradi, hamma javob yozadi 🎯\n"
+        "/topishmoq - topishmoq beradi, javobini topasizlar 🧩\n"
+        "/haqiqat - haqiqat savoli beradi 🤔\n"
+        "/jasorat - bajarish uchun vazifa beradi 🔥\n"
+        "/oyin - o'yinlar ro'yxatini ko'rsatadi 🎮\n"
+        "/ruletka - omadingni sinaysan, yutqazishing ham mumkin 🔫\n"
+        "/kim - guruhdan tasodifiy odam tanlaydi 🎲\n"
+        "/duel - do'sting xabariga reply qilib yozasan, bot g'olibni tanlaydi ⚔️\n"
+        "/moslik - do'stingga reply qilib yozasan, mosligingiz % chiqadi ❤️\n\n"
+        "⭐ <b>Ball tizimi:</b>\n"
+        "/bonus - har kuni 1 marta ball beradi 🎁\n"
+        "/gildirak - omad g'ildiragi, ball yutasan 🎡\n"
+        "/viktorina - savol va tugmalar chiqadi, to'g'ri bossang +20 ball 🧠\n"
+        "/reyting - kim eng ko'p ball yig'ganini ko'rsatadi 🏆\n\n"
+        "👤 <b>Ma'lumot:</b>\n"
+        "/profil - darajang, balling, statistikang\n"
+        "/top - eng ko'p yozgan do'stlar\n"
+        "/qoidalar - guruh qoidalari 📜\n"
+        "/tugilgan 15.12 - tug'ilgan kuningni yozib qo'yasan, o'sha kuni tabriklayman 🎂\n"
+        "/hafta - haftalik natija\n"
+        "/test - bot ishlayaptimi tekshirish ✅\n"
+        "/help - tugmali menyu\n\n"
+        "💬 <b>Suhbat:</b> menga <b>qorovul</b>, <b>salom</b>, <b>zerikdim</b> deb yozsang ham javob beraman.\n\n"
+        "🛡️ <b>Adminlar uchun:</b> /warn /mute /ban - reply qilib yoziladi. /addbad so'z - taqiqlangan so'z qo'shish. /listbad - ro'yxat. /statistika - hisobot."
+    )
 
 
 # ============ ADMIN KOMANDALAR ============
@@ -869,6 +907,34 @@ def health():
 
 def setup_bot_profile():
     try:
+
+        bot.set_my_commands([
+            BotCommand("start", "Botni boshlash"),
+            BotCommand("help", "Yordam va tugmalar"),
+            BotCommand("yoriqnoma", "Har bir komanda nima qiladi 📖"),
+            BotCommand("hazil", "Hazil aytadi 😂"),
+            BotCommand("fakt", "Qiziq fakt 🧠"),
+            BotCommand("savol", "Muhokama savoli 🎯"),
+            BotCommand("topishmoq", "Topishmoq 🧩"),
+            BotCommand("haqiqat", "Haqiqat o'yini 🤔"),
+            BotCommand("jasorat", "Jasorat o'yini 🔥"),
+            BotCommand("oyin", "O'yinlar ro'yxati 🎮"),
+            BotCommand("ruletka", "Omadingni sina 🔫"),
+            BotCommand("gildirak", "Omad g'ildiragi 🎡"),
+            BotCommand("bonus", "Kunlik bonus 🎁"),
+            BotCommand("reyting", "Ball reytingi 🏆"),
+            BotCommand("viktorina", "Viktorina o'yini 🧠"),
+            BotCommand("kim", "Tasodifiy odam tanlaydi 🎲"),
+            BotCommand("duel", "Reply qilib duel ⚔️"),
+            BotCommand("moslik", "Reply qilib moslik ❤️"),
+            BotCommand("profil", "Sening profiling 👤"),
+            BotCommand("top", "Eng faollar ⭐"),
+            BotCommand("qoidalar", "Guruh qoidalari 📜"),
+            BotCommand("tugilgan", "Tug'ilgan kun yozish 🎂"),
+            BotCommand("hafta", "Haftalik natija 📅"),
+            BotCommand("test", "Bot ishlayaptimi tekshirish ✅"),
+        ])
+        print("Komandalar menyusi sozlandi ✅")
         bot.set_my_name("Qorovul 🛡️ | Do'stlar Guruhi")
         bot.set_my_description("🛡️ Qorovul - Do'stlar guruhi qorovuli\n\n✅ Captcha, so'kinish nazorati\n🚫 Reklama va spamga qarshi\n🏆 Reyting va profil tizimi\n\nGuruhga qo'shib, admin qiling!")
         bot.set_my_short_description("Do'stlar guruhi qorovuli 🛡️")
