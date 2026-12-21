@@ -521,7 +521,7 @@ def cmd_birthdays_list(message):
 def cmd_purge(message):
     if not is_admin(message.from_user.id): bot.reply_to(message,"Bu faqat admin uchun 😎"); return
     m=InlineKeyboardMarkup(); m.add(InlineKeyboardButton("✅ Ha, hammasini o'chir",callback_data=f"purge_yes_{message.message_id}"),InlineKeyboardButton("❌ Yo'q",callback_data="purge_no"))
-    bot.reply_to(message,"⚠️ Rostdan ham oxirgi xabarlarni o'chiramizmi?\nBu qaytarib bo'lmaydi!",reply_markup=m)
+    bot.reply_to(message,"⚠️ Rostdan ham oxirgi 5000 ta xabarni o'chiramizmi? Biroz vaqt oladi.\nBu qaytarib bo'lmaydi!",reply_markup=m)
 @bot.callback_query_handler(func=lambda c:c.data.startswith("purge_"))
 def on_purge(call):
     if not is_admin(call.from_user.id): bot.answer_callback_query(call.id,"Faqat admin!",show_alert=True); return
@@ -529,9 +529,15 @@ def on_purge(call):
     else:
         bot.answer_callback_query(call.id,"Tozalayapman...")
         start_id=int(call.data.split("_")[-1]); deleted=0
-        for mid in range(start_id, max(1,start_id-300), -1):
-            try: bot.delete_message(call.message.chat.id,mid); deleted+=1
-            except: pass
+        ids=list(range(start_id, max(1,start_id-5000), -1))
+        for i in range(0,len(ids),100):
+            batch=ids[i:i+100]
+            try:
+                bot.delete_messages(call.message.chat.id,batch); deleted+=len(batch)
+            except:
+                for mid in batch:
+                    try: bot.delete_message(call.message.chat.id,mid); deleted+=1
+                    except: pass
         bot.send_message(call.message.chat.id,f"🧹 Tozalandi! {deleted} ta xabar o'chirildi.")
     try: bot.delete_message(call.message.chat.id,call.message.message_id)
     except: pass
