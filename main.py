@@ -193,7 +193,8 @@ def on_captcha(call):
         f"3. Bir-birimizni xafa qilmaymiz\n"
         f"4. Botga bo'ysunamiz 😎\n\n"
         f"Qoidalarni ko'rish uchun: /qoidalar")
-    bot.answer_callback_query(call.id, "Xush kelibsan dostim! 🎉")
+    add_points(call.message.chat.id,call.from_user.id,50)  # Yangi odam sovgasi
+    bot.answer_callback_query(call.id, "Xush kelibsan dostim! +50 ball 🎁")
 
 # ============ 2. ODAM CHIQQANDA ============
 @bot.message_handler(content_types=['left_chat_member'])
@@ -304,7 +305,12 @@ def cmd_qiziq(message): bot.reply_to(message, "🔥 /hazil /fakt /savol /topishm
 
 # BONUS REYTING VIKTORINA KIM MOSLIK GILDIRAK SUHBAT
 def add_points(cid,uid,amt):
-    db.setdefault("points",{}); k=f"{cid}_{uid}"; db["points"][k]=db["points"].get(k,0)+amt; save_data(); return db["points"][k]
+    db.setdefault("points",{}); k=f"{cid}_{uid}"; old=db["points"].get(k,0); db["points"][k]=old+amt; save_data()
+    for limit,title in [(100,"🔥 Faol do'st"),(300,"⭐ Guruh yulduzi"),(600,"👑 Guruh afsonasi"),(1000,"💎 Guruh bossi")]:
+        if old<limit<=db["points"][k]:
+            try: bot.send_message(cid,f"🎉 Daraja oshdi! Yangi daraja: {title} ({db['points'][k]} ball)")
+            except: pass
+    return db["points"][k]
 def get_points(cid,uid): return db.setdefault("points",{}).get(f"{cid}_{uid}",0)
 @bot.message_handler(commands=['bonus'])
 def cmd_bonus(message):
@@ -400,7 +406,7 @@ def cmd_yoriqnoma(message):
     "/bonus - har kuni ball 🎁\n/gildirak - omad g'ildiragi 🎡\n/viktorina - tugmali savol +20 ball 🧠\n/reyting - ball reytingi 🏆\n\n"
     "/profil - profiling 👤\n/top - eng faollar ⭐\n/qoidalar - qoidalar 📜\n/tugilgan 15.12 - tug'ilgan kun 🎂\n/hafta - haftalik natija\n/test - tekshirish ✅\n/help - tugmali menyu\n\n"
     "💬 qorovul, salom, zerikdim desang ham javob beraman.\n"
-    "🛡️ Admin: /warn /mute /ban /addbad /listbad /statistika")
+    "🛡️ Admin: /warn /mute /ban /addbad /listbad /statistika\n/sukut - hammani jim qilish 🤫\n/sukut_off - ochish 🔊\n/sekin 30 - 30 soniyada 1 xabar 🐢")
     bot.reply_to(message, txt)
 
 @bot.callback_query_handler(func=lambda c: c.data.startswith("menu_"))
@@ -437,6 +443,102 @@ def on_menu(call):
     elif a=="top": bot.send_message(cid,"⭐ /top yozing")
     elif a=="qoidalar": bot.send_message(cid,"📜 1. So'kinmaymiz 2. Reklama yo'q 3. Spam yo'q 4. Hurmat 😎")
     elif a=="yoriqnoma": cmd_yoriqnoma(call.message)
+
+
+
+# ============ SUKUT / SEKIN REJIM (admin) ============
+@bot.message_handler(commands=['sukut'])
+def cmd_sukut(message):
+    if not is_admin(message.from_user.id):
+        bot.reply_to(message,"Bu faqat admin uchun dostim 😎"); return
+    try:
+        bot.set_chat_permissions(message.chat.id, ChatPermissions(can_send_messages=False))
+        bot.send_message(message.chat.id,"🤫 SUKUT REJIMI yoqildi!\nEndi faqat adminlar yozadi. Tinchlik bo'lsin 🛡️\nOchish: /sukut_off")
+    except Exception as e:
+        bot.reply_to(message,f"Sukut qila olmadim, bot adminligini tekshir: {e}")
+
+@bot.message_handler(commands=['sukut_off','ochish'])
+def cmd_sukut_off(message):
+    if not is_admin(message.from_user.id):
+        bot.reply_to(message,"Bu faqat admin uchun dostim 😎"); return
+    try:
+        bot.set_chat_permissions(message.chat.id, ChatPermissions(can_send_messages=True,can_send_media_messages=True,can_send_polls=True,can_send_other_messages=True,can_add_web_page_previews=True))
+        bot.send_message(message.chat.id,"🔊 Sukut tugadi! Hamma yana yozishi mumkin 🎉\nLekin tartib bilan dostlar 😎")
+    except Exception as e:
+        bot.reply_to(message,f"Ocha olmadim: {e}")
+
+@bot.message_handler(commands=['sekin'])
+def cmd_sekin(message):
+    if not is_admin(message.from_user.id):
+        bot.reply_to(message,"Bu faqat admin uchun dostim 😎"); return
+    try:
+        sec=int(message.text.split()[1]) if len(message.text.split())>1 else 30
+    except: sec=30
+    if sec not in [0,5,10,30,60,300,900,3600]: sec=30
+    try:
+        bot.set_chat_slow_mode_delay(message.chat.id, sec)
+        if sec==0: bot.send_message(message.chat.id,"🐇 Sekin rejim o'chdi, erkin yozinglar!")
+        else: bot.send_message(message.chat.id,f"🐢 Sekin rejim: har bir odam {sec} soniyada 1 marta yozadi.\nO'chirish: /sekin 0")
+    except Exception as e:
+        bot.reply_to(message,f"Sekin rejim bo'lmadi (guruh supergroup bo'lishi kerak): {e}")
+
+
+
+# ============ YANGI: MEME MAQTA ESLATMA SOROV TOZALASH ============
+MEMES=["😂 Men: ertaga erta turaman. Men ertalab: yana 5 daqiqa...","😂 Telefon: zaryad 1%. Men: hali 2 soat yetadi.","😂 Darsda: tushundim. Uyda: hech narsa tushunmadim.","😂 Wi-Fi o'chsa, hamma bir-biriga qarab qoladi.","😂 Men: pul yig'aman. Do'kon: chegirma bor! Men: yana olaman."]
+@bot.message_handler(commands=['meme'])
+def cmd_meme(message): bot.reply_to(message, random.choice(MEMES))
+@bot.message_handler(commands=['maqta'])
+def cmd_maqta(message):
+    if not message.reply_to_message: bot.reply_to(message,"Kimni maqtay? Reply qilib /maqta yoz! 😎"); return
+    name=get_name(message.reply_to_message.from_user)
+    bot.reply_to(message, random.choice([f"🌟 @{name} guruhimizning eng zo'r odami!",f"👑 @{name} bo'lmasa guruh zerikarli bo'lardi!",f"🔥 @{name} - afsona! Hammamiz havas qilamiz!"]))
+@bot.message_handler(commands=['eslatma'])
+def cmd_eslatma(message):
+    # /eslatma 20:00 o'yin
+    parts=message.text.split(maxsplit=2)
+    if len(parts)<3 or ":" not in parts[1]:
+        bot.reply_to(message,"Yozilishi: /eslatma 20:00 o'yin boshlanadi ⏰"); return
+    db.setdefault("reminders",[]).append({"chat_id":message.chat.id,"time":parts[1],"text":parts[2],"date":datetime.now().strftime("%Y-%m-%d"),"done":False}); save_data()
+    bot.reply_to(message,f"⏰ Eslatma yozildi: {parts[1]} da '{parts[2]}' deb eslataman!")
+@bot.message_handler(commands=['sorov'])
+def cmd_sorov(message):
+    parts=message.text.split(maxsplit=1)
+    q=parts[1] if len(parts)>1 else "Bugun nima o'ynaymiz?"
+    try: bot.send_poll(message.chat.id,q,["Viktorina 🧠","Topishmoq 🧩","Duel ⚔️","Hazil 😂"],is_anonymous=False)
+    except Exception as e: bot.reply_to(message,f"So'rov bo'lmadi: {e}")
+@bot.message_handler(commands=['tugilgan_kunlar'])
+def cmd_birthdays_list(message):
+    pref=f"{message.chat.id}_"; rows=[(k[len(pref):],v) for k,v in db.get("birthdays",{}).items() if k.startswith(pref)]
+    if not rows: bot.reply_to(message,"Hali hech kim tug'ilgan kunini yozmagan. Yozish: /tugilgan 15.12 🎂"); return
+    txt="🎂 Tug'ilgan kunlar:\n\n"
+    for uid,d in sorted(rows,key=lambda x:x[1]):
+        try: name=get_name(bot.get_chat_member(message.chat.id,int(uid)).user)
+        except: name=uid
+        txt+=f"@{name} - {d}\n"
+    bot.reply_to(message,txt)
+@bot.message_handler(commands=['tozalash','hammasini_ochir','purge'])
+def cmd_purge(message):
+    if not is_admin(message.from_user.id): bot.reply_to(message,"Bu faqat admin uchun 😎"); return
+    m=InlineKeyboardMarkup(); m.add(InlineKeyboardButton("✅ Ha, hammasini o'chir",callback_data=f"purge_yes_{message.message_id}"),InlineKeyboardButton("❌ Yo'q",callback_data="purge_no"))
+    bot.reply_to(message,"⚠️ Rostdan ham oxirgi xabarlarni o'chiramizmi?\nBu qaytarib bo'lmaydi!",reply_markup=m)
+@bot.callback_query_handler(func=lambda c:c.data.startswith("purge_"))
+def on_purge(call):
+    if not is_admin(call.from_user.id): bot.answer_callback_query(call.id,"Faqat admin!",show_alert=True); return
+    if call.data=="purge_no": bot.answer_callback_query(call.id,"Bekor qilindi"); 
+    else:
+        bot.answer_callback_query(call.id,"Tozalayapman...")
+        start_id=int(call.data.split("_")[-1]); deleted=0
+        for mid in range(start_id, max(1,start_id-300), -1):
+            try: bot.delete_message(call.message.chat.id,mid); deleted+=1
+            except: pass
+        bot.send_message(call.message.chat.id,f"🧹 Tozalandi! {deleted} ta xabar o'chirildi.")
+    try: bot.delete_message(call.message.chat.id,call.message.message_id)
+    except: pass
+@bot.callback_query_handler(func=lambda c:c.data.startswith("mood_"))
+def on_mood(call):
+    bot.answer_callback_query(call.id,"Yozib oldim! 😊")
+    bot.send_message(call.message.chat.id,f"@{get_name(call.from_user)} kayfiyati: {call.data[5:]}")
 
 
 # ============ ADMIN KOMANDALAR ============
@@ -740,7 +842,7 @@ def on_message(message):
     db["messages_count"][key] = db["messages_count"].get(key, 0) + 1
     add_daily(message.chat.id, 'msgs', 1)
     add_active_user(message.chat.id, message.from_user.id)
-    save_data()
+    db.setdefault("last_seen",{})[key]=datetime.now().strftime("%Y-%m-%d"); save_data()
 
     # Captcha tekshirish - 60 sekund o'tgan bo'lsa chiqarish
     # (soddalashtirilgan: captcha bosilmaganlar keyingi mesajida ham tekshirilmaydi, faqat kirishda)
@@ -817,6 +919,34 @@ def scheduler_loop():
                                 bot.send_message(chat_id, f'Bugun tugilgan kun! @{name} tabriklaymiz!')
                             except Exception as e:
                                 print('Birthday xato:', e)
+
+            # Eslatmalar
+            now_hm=now.strftime("%H:%M")
+            for r in db.get("reminders",[]):
+                if not r.get("done") and r.get("time")==now_hm:
+                    r["done"]=True; save_data()
+                    try: bot.send_message(r["chat_id"],f"⏰ Eslatma: {r['text']}")
+                    except: pass
+            if now.hour==9 and now.minute<2:
+                dk=now.strftime("%Y-%m-%d-mood")
+                if db.get("last_mood")!=dk:
+                    db["last_mood"]=dk; save_data()
+                    for cid in list(db.get("active_chats",[])):
+                        try:
+                            m=InlineKeyboardMarkup(); m.add(InlineKeyboardButton("😊 Zo'r",callback_data="mood_😊 Zo'r"),InlineKeyboardButton("😐 Oddiy",callback_data="mood_😐 Oddiy"),InlineKeyboardButton("😴 Uyqum kelyapti",callback_data="mood_😴 Uyqum kelyapti"))
+                            bot.send_message(cid,"☀️ Hayrli tong! Kayfiyating qanday?",reply_markup=m)
+                        except: pass
+                # 3 kun yozmaganlarni chaqirish
+                dk3=now.strftime("%Y-%m-%d-call")
+                if db.get("last_call")!=dk3:
+                    db["last_call"]=dk3; save_data()
+                    for key,last in list(db.get("last_seen",{}).items()):
+                        try:
+                            days=(now.date()-datetime.strptime(last,"%Y-%m-%d").date()).days
+                            if days==3:
+                                cid_s,uid_s=key.split("_"); name=get_username_cached(int(cid_s),int(uid_s))
+                                bot.send_message(int(cid_s),f"👀 @{name} qayerda yuribsan dostim, 3 kun bo'ldi, sog'indik!")
+                        except: pass
             if now.hour == 10 and now.minute < 2:
                 dk=now.strftime('%Y-%m-%d-10')
                 if db.get('last_daily_q') != dk:
@@ -867,10 +997,10 @@ def health():
 def setup_bot_profile():
     try:
 
-        bot.set_my_commands([BotCommand("start","Boshlash"),BotCommand("help","Tugmali menyu"),BotCommand("yoriqnoma","Har bir komanda nima qiladi 📖"),BotCommand("hazil","Hazil 😂"),BotCommand("fakt","Qiziq fakt 🧠"),BotCommand("savol","Savol 🎯"),BotCommand("topishmoq","Topishmoq 🧩"),BotCommand("javob","Topishmoq javobi 💡"),BotCommand("haqiqat","Haqiqat 🤔"),BotCommand("jasorat","Jasorat 🔥"),BotCommand("oyin","O'yinlar 🎮"),BotCommand("ruletka","Ruletka 🔫"),BotCommand("gildirak","Omad g'ildiragi 🎡"),BotCommand("bonus","Kunlik bonus 🎁"),BotCommand("reyting","Reyting 🏆"),BotCommand("viktorina","Viktorina 🧠"),BotCommand("kim","Tasodifiy odam 🎲"),BotCommand("duel","Reply duel ⚔️"),BotCommand("moslik","Reply moslik ❤️"),BotCommand("profil","Profil 👤"),BotCommand("top","Eng faollar ⭐"),BotCommand("qoidalar","Qoidalar 📜"),BotCommand("tugilgan","Tug'ilgan kun 🎂"),BotCommand("hafta","Hafta 📅"),BotCommand("test","Tekshirish ✅")])
-        bot.set_my_name("Qorovul 🛡️ | Do'stlar Guruhi")
+        bot.set_my_commands([BotCommand("start","Boshlash"),BotCommand("help","Tugmali menyu"),BotCommand("yoriqnoma","Har bir komanda nima qiladi 📖"),BotCommand("hazil","Hazil 😂"),BotCommand("fakt","Qiziq fakt 🧠"),BotCommand("savol","Savol 🎯"),BotCommand("topishmoq","Topishmoq 🧩"),BotCommand("javob","Topishmoq javobi 💡"),BotCommand("haqiqat","Haqiqat 🤔"),BotCommand("jasorat","Jasorat 🔥"),BotCommand("oyin","O'yinlar 🎮"),BotCommand("ruletka","Ruletka 🔫"),BotCommand("gildirak","Omad g'ildiragi 🎡"),BotCommand("bonus","Kunlik bonus 🎁"),BotCommand("reyting","Reyting 🏆"),BotCommand("viktorina","Viktorina 🧠"),BotCommand("kim","Tasodifiy odam 🎲"),BotCommand("duel","Reply duel ⚔️"),BotCommand("moslik","Reply moslik ❤️"),BotCommand("profil","Profil 👤"),BotCommand("top","Eng faollar ⭐"),BotCommand("qoidalar","Qoidalar 📜"),BotCommand("tugilgan","Tug'ilgan kun 🎂"),BotCommand("hafta","Hafta 📅"),BotCommand("test","Tekshirish ✅"),BotCommand("tozalash","Hammasini o'chirish 🧹 admin"),BotCommand("tugilgan_kunlar","Tug'ilgan kunlar 🎂"),BotCommand("sorov","So'rovnoma 📊"),BotCommand("eslatma","Eslatma ⏰"),BotCommand("maqta","Reply qilib maqtash 🌟"),BotCommand("meme","Kulgili meme 😂"),BotCommand("sukut","Hammani jim qilish 🤫 admin"),BotCommand("sukut_off","Sukutni ochish 🔊 admin"),BotCommand("sekin","Sekin rejim 🐢 admin")])
+        bot.set_my_name("Qorovul 🎮 | Zerikma Do'stim")
         bot.set_my_description("🛡️ Qorovul - Do'stlar guruhi qorovuli\n\n✅ Captcha, so'kinish nazorati\n🚫 Reklama va spamga qarshi\n🏆 Reyting va profil tizimi\n\nGuruhga qo'shib, admin qiling!")
-        bot.set_my_short_description("Do'stlar guruhi qorovuli 🛡️")
+        bot.set_my_short_description("Qo'riqlayman ham, zeriktirmayman ham 🛡️🎮")
         print("Bot profili sozlandi ✅")
     except Exception as e:
         print("Profil sozlashda xato:", e)
