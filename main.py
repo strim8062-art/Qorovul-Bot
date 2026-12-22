@@ -8,7 +8,8 @@ import telebot
 from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton, ChatPermissions, BotCommand
 import json, os, re, random, time, threading
 from flask import Flask
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+UZ_TZ=timezone(timedelta(hours=5))  # Toshkent vaqti
 from collections import defaultdict
 
 # ============ SOZLAMALAR - SHU YERNI TO'LDIR ============
@@ -95,7 +96,7 @@ def register_chat(chat_id):
         save_data()
 
 def today_key():
-    return datetime.now().strftime("%Y-%m-%d")
+    return datetime.now(UZ_TZ).strftime("%Y-%m-%d")
 
 def add_daily(chat_id, field, amount=1):
     ensure_db()
@@ -314,7 +315,7 @@ def add_points(cid,uid,amt):
 def get_points(cid,uid): return db.setdefault("points",{}).get(f"{cid}_{uid}",0)
 @bot.message_handler(commands=['bonus'])
 def cmd_bonus(message):
-    db.setdefault("last_bonus",{}); k=f"{message.chat.id}_{message.from_user.id}"; today=datetime.now().strftime("%Y-%m-%d")
+    db.setdefault("last_bonus",{}); k=f"{message.chat.id}_{message.from_user.id}"; today=datetime.now(UZ_TZ).strftime("%Y-%m-%d")
     if db["last_bonus"].get(k)==today: bot.reply_to(message,f"🎁 Bugungi bonusni olding! Balling: {get_points(message.chat.id,message.from_user.id)}"); return
     db["last_bonus"][k]=today; amt=random.choice([10,20,30,50,100]); tot=add_points(message.chat.id,message.from_user.id,amt)
     bot.reply_to(message,f"🎁 +{amt} ball olding @{get_name(message.from_user)}!\n⭐ Jami: {tot}")
@@ -357,7 +358,7 @@ def cmd_kim(message):
 @bot.message_handler(commands=['moslik'])
 def cmd_moslik(message):
     if not message.reply_to_message: bot.reply_to(message,"Reply qilib /moslik yoz! ❤️"); return
-    a,b=message.from_user.id,message.reply_to_message.from_user.id; percent=hash((min(a,b),max(a,b),datetime.now().strftime("%Y-%m-%d")))%101
+    a,b=message.from_user.id,message.reply_to_message.from_user.id; percent=hash((min(a,b),max(a,b),datetime.now(UZ_TZ).strftime("%Y-%m-%d")))%101
     bot.reply_to(message,f"❤️ @{get_name(message.from_user)} + @{get_name(message.reply_to_message.from_user)}\n💘 {percent}%")
 @bot.message_handler(commands=['gildirak'])
 def cmd_gildirak(message):
@@ -425,7 +426,7 @@ def on_menu(call):
         if pr==0: bot.send_message(cid,"🎡 @"+get_name(u)+" bo'sh chiqdi 😅")
         else: bot.send_message(cid,f"🎡 +{pr} ball @{get_name(u)}! Jami: {add_points(cid,u.id,pr)}")
     elif a=="bonus":
-        db.setdefault("last_bonus",{}); k=f"{cid}_{u.id}"; today=datetime.now().strftime("%Y-%m-%d")
+        db.setdefault("last_bonus",{}); k=f"{cid}_{u.id}"; today=datetime.now(UZ_TZ).strftime("%Y-%m-%d")
         if db["last_bonus"].get(k)==today: bot.send_message(cid,f"🎁 Bugungi bonusni olding! Balling: {get_points(cid,u.id)}")
         else:
             db["last_bonus"][k]=today; amt=random.choice([10,20,30,50,100]); bot.send_message(cid,f"🎁 +{amt} ball! Jami: {add_points(cid,u.id,amt)}")
@@ -499,7 +500,7 @@ def cmd_eslatma(message):
     parts=message.text.split(maxsplit=2)
     if len(parts)<3 or ":" not in parts[1]:
         bot.reply_to(message,"Yozilishi: /eslatma 20:00 o'yin boshlanadi ⏰"); return
-    db.setdefault("reminders",[]).append({"chat_id":message.chat.id,"time":parts[1],"text":parts[2],"date":datetime.now().strftime("%Y-%m-%d"),"done":False}); save_data()
+    db.setdefault("reminders",[]).append({"chat_id":message.chat.id,"time":parts[1],"text":parts[2],"date":datetime.now(UZ_TZ).strftime("%Y-%m-%d"),"done":False}); save_data()
     bot.reply_to(message,f"⏰ Eslatma yozildi: {parts[1]} da '{parts[2]}' deb eslataman!")
 @bot.message_handler(commands=['sorov'])
 def cmd_sorov(message):
@@ -545,6 +546,68 @@ def on_purge(call):
 def on_mood(call):
     bot.answer_callback_query(call.id,"Yozib oldim! 😊")
     bot.send_message(call.message.chat.id,f"@{get_name(call.from_user)} kayfiyati: {call.data[5:]}")
+
+
+
+# ============ 27-DEKABR OTIRISH ============
+PARTY_DATE=(12,27)
+def party_days_left():
+    now=datetime.now(UZ_TZ); target=datetime(now.year,12,27)
+    if now.date()>target.date(): target=datetime(now.year+1,12,27)
+    return (target.date()-now.date()).days
+def party_text(chat_id):
+    days=party_days_left(); db.setdefault("party",{}); info=db["party"].setdefault(str(chat_id),{"going":[],"not_going":[]})
+    def names(ids):
+        out=[]
+        for uid in ids:
+            try: out.append("@"+get_name(bot.get_chat_member(chat_id,int(uid)).user))
+            except: out.append(str(uid))
+        return out
+    going=names(info.get("going",[])); notg=names(info.get("not_going",[]))
+    bar="🎄"*(max(0,10-days))+"⬜"*min(10,days) if days<=10 else "⬜"*10
+    if days==0: head="🎉🎄 BUGUN O'TIRISH KUNI! 🎄🎉"
+    elif days==1: head="🔥🎄 ERTAGA O'TIRISH! 🎄🔥"
+    else: head=f"🎄✨ 27-DEKABR O'TIRISHIGA {days} KUN QOLDI ✨🎄"
+    txt=(f"{head}\n{bar}\n\n"
+         f"Sinfdoshlar, Yangi yil o'tirishimiz yaqinlashyapti! 🥳\n"
+         f"📅 Sana: 27-dekabr\n\n"
+         f"✅ Boradiganlar ({len(going)}):\n"+("\n".join(going) if going else "Hali hech kim yozilmadi")+"\n\n"
+         f"❌ Borolmaydiganlar ({len(notg)}):\n"+("\n".join(notg) if notg else "Yo'q, hammasi keladi shekilli 😎")+"\n\n")
+    if notg: txt+="😂 Borolmaydiganlar, afsuski guruhdan chiqarib yuboraman... hazil, hazil! Lekin kelmasangiz xafa bo'lamiz 👀\n\n"
+    txt+="👇 Tugmani bosib javob bering:"
+    return txt
+def party_markup():
+    m=InlineKeyboardMarkup(); m.add(InlineKeyboardButton("✅ Boraman",callback_data="party_going"),InlineKeyboardButton("❌ Borolmayman",callback_data="party_not")); return m
+@bot.message_handler(commands=['otirish','royxat','27'])
+def cmd_party(message): bot.send_message(message.chat.id,party_text(message.chat.id),reply_markup=party_markup())
+@bot.message_handler(commands=['boraman'])
+def cmd_going(message):
+    db.setdefault("party",{}); info=db["party"].setdefault(str(message.chat.id),{"going":[],"not_going":[]})
+    uid=str(message.from_user.id)
+    if uid in info["not_going"]: info["not_going"].remove(uid)
+    if uid not in info["going"]: info["going"].append(uid)
+    save_data(); bot.reply_to(message,f"✅ Yozib qo'ydim @{get_name(message.from_user)}! 27-dekabrda ko'rishamiz 🎄")
+@bot.message_handler(commands=['borolmayman'])
+def cmd_notgoing(message):
+    db.setdefault("party",{}); info=db["party"].setdefault(str(message.chat.id),{"going":[],"not_going":[]})
+    uid=str(message.from_user.id)
+    if uid in info["going"]: info["going"].remove(uid)
+    if uid not in info["not_going"]: info["not_going"].append(uid)
+    save_data(); bot.reply_to(message,f"😱 @{get_name(message.from_user)} borolmayman dedi!\nAfsuski guruhdan chiqarib yuboraman... 😂 Hazil dostim, lekin kelishga harakat qil!")
+@bot.callback_query_handler(func=lambda c:c.data.startswith("party_"))
+def on_party(call):
+    db.setdefault("party",{}); info=db["party"].setdefault(str(call.message.chat.id),{"going":[],"not_going":[]}); uid=str(call.from_user.id)
+    if call.data=="party_going":
+        if uid in info["not_going"]: info["not_going"].remove(uid)
+        if uid not in info["going"]: info["going"].append(uid)
+        bot.answer_callback_query(call.id,"✅ Yozib qo'ydim!")
+    else:
+        if uid in info["going"]: info["going"].remove(uid)
+        if uid not in info["not_going"]: info["not_going"].append(uid)
+        bot.answer_callback_query(call.id,"😱 Afsuski chiqarib yuboraman... hazil 😂",show_alert=True)
+    save_data()
+    try: bot.edit_message_text(party_text(call.message.chat.id),call.message.chat.id,call.message.message_id,reply_markup=party_markup())
+    except: bot.send_message(call.message.chat.id,party_text(call.message.chat.id),reply_markup=party_markup())
 
 
 # ============ ADMIN KOMANDALAR ============
@@ -848,7 +911,7 @@ def on_message(message):
     db["messages_count"][key] = db["messages_count"].get(key, 0) + 1
     add_daily(message.chat.id, 'msgs', 1)
     add_active_user(message.chat.id, message.from_user.id)
-    db.setdefault("last_seen",{})[key]=datetime.now().strftime("%Y-%m-%d"); save_data()
+    db.setdefault("last_seen",{})[key]=datetime.now(UZ_TZ).strftime("%Y-%m-%d"); save_data()
 
     # Captcha tekshirish - 60 sekund o'tgan bo'lsa chiqarish
     # (soddalashtirilgan: captcha bosilmaganlar keyingi mesajida ham tekshirilmaydi, faqat kirishda)
@@ -908,7 +971,7 @@ def scheduler_loop():
     print('Avto-tadbir scheduler ishga tushdi')
     while True:
         try:
-            now = datetime.now()
+            now = datetime.now(UZ_TZ)
             ensure_db()
             if now.hour == 9 and now.minute < 2:
                 today_md = now.strftime('%d.%m')
@@ -952,6 +1015,14 @@ def scheduler_loop():
                             if days==3:
                                 cid_s,uid_s=key.split("_"); name=get_username_cached(int(cid_s),int(uid_s))
                                 bot.send_message(int(cid_s),f"👀 @{name} qayerda yuribsan dostim, 3 kun bo'ldi, sog'indik!")
+                        except: pass
+
+            if now.hour==9 and now.minute<2 and party_days_left()<=10:
+                dk=now.strftime("%Y-%m-%d-party")
+                if db.get("last_party")!=dk:
+                    db["last_party"]=dk; save_data()
+                    for cid in list(db.get("active_chats",[])):
+                        try: bot.send_message(cid,party_text(cid),reply_markup=party_markup())
                         except: pass
             if now.hour == 10 and now.minute < 2:
                 dk=now.strftime('%Y-%m-%d-10')
@@ -1003,7 +1074,7 @@ def health():
 def setup_bot_profile():
     try:
 
-        bot.set_my_commands([BotCommand("start","Boshlash"),BotCommand("help","Tugmali menyu"),BotCommand("yoriqnoma","Har bir komanda nima qiladi 📖"),BotCommand("hazil","Hazil 😂"),BotCommand("fakt","Qiziq fakt 🧠"),BotCommand("savol","Savol 🎯"),BotCommand("topishmoq","Topishmoq 🧩"),BotCommand("javob","Topishmoq javobi 💡"),BotCommand("haqiqat","Haqiqat 🤔"),BotCommand("jasorat","Jasorat 🔥"),BotCommand("oyin","O'yinlar 🎮"),BotCommand("ruletka","Ruletka 🔫"),BotCommand("gildirak","Omad g'ildiragi 🎡"),BotCommand("bonus","Kunlik bonus 🎁"),BotCommand("reyting","Reyting 🏆"),BotCommand("viktorina","Viktorina 🧠"),BotCommand("kim","Tasodifiy odam 🎲"),BotCommand("duel","Reply duel ⚔️"),BotCommand("moslik","Reply moslik ❤️"),BotCommand("profil","Profil 👤"),BotCommand("top","Eng faollar ⭐"),BotCommand("qoidalar","Qoidalar 📜"),BotCommand("tugilgan","Tug'ilgan kun 🎂"),BotCommand("hafta","Hafta 📅"),BotCommand("test","Tekshirish ✅"),BotCommand("tozalash","Hammasini o'chirish 🧹 admin"),BotCommand("tugilgan_kunlar","Tug'ilgan kunlar 🎂"),BotCommand("sorov","So'rovnoma 📊"),BotCommand("eslatma","Eslatma ⏰"),BotCommand("maqta","Reply qilib maqtash 🌟"),BotCommand("meme","Kulgili meme 😂"),BotCommand("sukut","Hammani jim qilish 🤫 admin"),BotCommand("sukut_off","Sukutni ochish 🔊 admin"),BotCommand("sekin","Sekin rejim 🐢 admin")])
+        bot.set_my_commands([BotCommand("start","Boshlash"),BotCommand("help","Tugmali menyu"),BotCommand("yoriqnoma","Har bir komanda nima qiladi 📖"),BotCommand("hazil","Hazil 😂"),BotCommand("fakt","Qiziq fakt 🧠"),BotCommand("savol","Savol 🎯"),BotCommand("topishmoq","Topishmoq 🧩"),BotCommand("javob","Topishmoq javobi 💡"),BotCommand("haqiqat","Haqiqat 🤔"),BotCommand("jasorat","Jasorat 🔥"),BotCommand("oyin","O'yinlar 🎮"),BotCommand("ruletka","Ruletka 🔫"),BotCommand("gildirak","Omad g'ildiragi 🎡"),BotCommand("bonus","Kunlik bonus 🎁"),BotCommand("reyting","Reyting 🏆"),BotCommand("viktorina","Viktorina 🧠"),BotCommand("kim","Tasodifiy odam 🎲"),BotCommand("duel","Reply duel ⚔️"),BotCommand("moslik","Reply moslik ❤️"),BotCommand("profil","Profil 👤"),BotCommand("top","Eng faollar ⭐"),BotCommand("qoidalar","Qoidalar 📜"),BotCommand("tugilgan","Tug'ilgan kun 🎂"),BotCommand("hafta","Hafta 📅"),BotCommand("test","Tekshirish ✅"),BotCommand("royxat","Qatnashuvchilar ro'yxati 📋"),BotCommand("borolmayman","Borolmayman ❌"),BotCommand("boraman","Boraman ✅"),BotCommand("otirish","27-dekabr o'tirishi 🎄"),BotCommand("tozalash","Hammasini o'chirish 🧹 admin"),BotCommand("tugilgan_kunlar","Tug'ilgan kunlar 🎂"),BotCommand("sorov","So'rovnoma 📊"),BotCommand("eslatma","Eslatma ⏰"),BotCommand("maqta","Reply qilib maqtash 🌟"),BotCommand("meme","Kulgili meme 😂"),BotCommand("sukut","Hammani jim qilish 🤫 admin"),BotCommand("sukut_off","Sukutni ochish 🔊 admin"),BotCommand("sekin","Sekin rejim 🐢 admin")])
         bot.set_my_name("Qorovul 🎮 | Zerikma Do'stim")
         bot.set_my_description("🛡️ Qorovul - Do'stlar guruhi qorovuli\n\n✅ Captcha, so'kinish nazorati\n🚫 Reklama va spamga qarshi\n🏆 Reyting va profil tizimi\n\nGuruhga qo'shib, admin qiling!")
         bot.set_my_short_description("Qo'riqlayman ham, zeriktirmayman ham 🛡️🎮")
